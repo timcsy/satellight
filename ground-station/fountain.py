@@ -43,16 +43,41 @@ def sliding_symbol(f):
     return (f.flight_id, group, 237), start, count, f.payload[6:], row
 
 
+def layered_symbol(f):
+    if f.flags != 1 or not 18 <= len(f.payload) <= 125:
+        raise ValueError("layered symbol")
+    group = int.from_bytes(f.payload[:3], "little")
+    start, row, count = f.payload[3:6]
+    local = bool(count and row < 128)
+    if local:
+        if count > 8 or start % 8 or start + count > 192 or row > 15 or row == 3:
+            raise ValueError("local row")
+    elif count:
+        if count > 192 or start >= count or start % 16 or not 128 <= row <= 131:
+            raise ValueError("cross row")
+    elif start >= 192 or row:
+        raise ValueError("source")
+    return (f.flight_id, group, 238), start, count, f.payload[6:], row & 127, local
+
+
 class Generation:
     def __init__(self, width=16):
         self.width = width
         self.pivots = {}
         self.count = 0
+        self.minimum = 0
         self.direct = set()
         self.emitted = set()
 
-    def add(self, row, count, body, seed=None):
-        if count:
+    def add(self, row, count, body, seed=None, local=False):
+        if local:
+            if self.count and row + count > self.count:
+                raise ValueError("local extent")
+            self.minimum = max(self.minimum, row + count)
+            coefficients = bytes(row) + bytes(factors(seed, count))
+        elif count:
+            if count < self.minimum:
+                raise ValueError("cross extent")
             if self.count not in (0, count) or any(i >= count for i in self.direct):
                 raise ValueError("group size")
             self.count = count

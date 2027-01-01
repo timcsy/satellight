@@ -9,6 +9,7 @@ SKETCH = r"""
 #include <Fountain.h>
 SateLink::Fountain code;
 SateLink::SlidingFountain sliding;
+SateLink::LayeredFountain layered;
 volatile uint16_t selected=0;
 uint8_t input[119];
 void setup(){
@@ -45,6 +46,32 @@ void setup(){
     Serial.print(" ");Serial.print(reads);Serial.println(" END");
     Serial.flush();
     sliding.clear();
+    reads=0;
+    uint16_t repairs=0;
+    start=micros();
+    for(uint8_t i=0;i<192;i++){
+      layered.append(100+i*2,uint32_t(i)*107);
+      if(layered.used-layered.next!=8)continue;
+      layered.prepareLayer(false);
+      do{
+        while(layered.column<layered.count){
+          selected=layered.sourceSlot();
+          input[0]=uint8_t(selected);
+          layered.mix(input,n);
+          ++reads;
+        }
+        repairs+=min(4,layered.limit-layered.row);
+        if(layered.row+4<layered.limit){
+          layered.row+=4;layered.beginRows();
+        }else if(layered.advanceLayer())break;
+      }while(layered.limit);
+    }
+    elapsed=micros()-start;
+    Serial.print("LAYER ");Serial.print(n);Serial.print(" ");
+    Serial.print(elapsed);Serial.print(" ");Serial.print(sizeof layered);
+    Serial.print(" ");Serial.print(reads);Serial.print(" ");Serial.print(repairs);
+    Serial.println(" END"); Serial.flush();
+    layered.discard();
   }
 }
 void loop(){}
@@ -85,13 +112,20 @@ def run():
             stderr=subprocess.STDOUT,
         )
         try:
-            out = proc.communicate(timeout=9)[0]
+            out = proc.communicate(timeout=14)[0]
         except subprocess.TimeoutExpired:
             proc.terminate()
             out = proc.communicate()[0]
         rows = re.findall(rb"RESULT (\d+) (\d+) (\d+) (\d+) END", out)
         windows = re.findall(rb"SLIDE (\d+) (\d+) (\d+) (\d+) END", out)
-        assert len(rows) == len(windows) == 2, out
+        layers = re.findall(rb"LAYER (\d+) (\d+) (\d+) (\d+) (\d+) END", out)
+        assert len(rows) == len(windows) == len(layers) == 2, out
+        for row in layers:
+            n, us, ram, reads, repairs = map(int, row)
+            assert reads == 480 and repairs == 144, out
+            print(
+                f"{n} B, layered 192+{repairs}, {us} us, {us / reads:.1f} us/mix, {ram} B SRAM"
+            )
         for row in windows:
             n, us, ram, reads = map(int, row)
             assert reads == 560

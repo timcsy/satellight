@@ -109,3 +109,49 @@ class FountainTest(unittest.TestCase):
         for index, count in ((192, 0), (0, 193), (16, 16)):
             f = Frame(237, 1, 1, 0, 0, bytes([0, 0, 0, index, 0, count]) + bytes(12))
             self.assertEqual(rec.rebuild([f])[1]["malformed"], 1)
+
+    def test_layered_bounds(self):
+        for start, row, count in [
+            (0, 64, 0),
+            (1, 0, 8),
+            (0, 0, 9),
+            (0, 33, 8),
+            (16, 128, 16),
+            (192, 0, 0),
+            (0, 129 | 64, 16),
+        ]:
+            f = Frame(
+                rec.LAYERED, 1, 1, 1, 0, bytes([0, 0, 0, start, row, count]) + bytes(24)
+            )
+            self.assertEqual(rec.rebuild([f])[1]["malformed"], 1)
+
+    @unittest.skipUnless(shutil.which("c++"), "C++ compiler required")
+    def test_layered_repair(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            src = test_recovery.prepare(d)
+            (result,) = test_arq.measure(d, src, [(768, 10, 20, 1, 100)], (1783,))
+            self.assertGreater(result["critical_pct"], 95)
+            packets = frames((d / "rx-100-1783.bin").read_bytes())
+            symbols = [p for p in packets if p.kind == rec.LAYERED]
+            self.assertTrue(any(p.payload[4] & 128 for p in symbols))
+            self.assertTrue(any(p.payload[4] & 64 for p in symbols))
+            self.assertTrue(any(4 <= (p.payload[4] & 63) <= 15 for p in symbols))
+            normal = rec.rebuild(symbols)[0]
+            self.assertEqual(
+                test_recovery.samples(normal),
+                test_recovery.samples(rec.rebuild(reversed(symbols))[0]),
+            )
+            self.assertTrue(normal)
+            decoder = Decoder(True)
+            decoder.consume(symbols[0], 0)
+            self.assertEqual(decoder.values, {})
+            # A critical block can be recovered even if its systematic frames vanished.
+            extra = [
+                p for p in symbols if p.payload[5] and 4 <= (p.payload[4] & 63) <= 15
+            ]
+            critical, stats = rec.rebuild(extra)
+            self.assertGreaterEqual(stats["fountain"], 8)
+            self.assertFalse(
+                test_recovery.samples(critical) - test_recovery.samples(normal)
+            )

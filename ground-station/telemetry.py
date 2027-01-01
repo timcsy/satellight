@@ -21,6 +21,7 @@ NAMES = {
     235: "SIMPLEX_HISTORY",
     236: "FOUNTAIN",
     237: "SLIDING_FOUNTAIN",
+    238: "LAYERED_FOUNTAIN",
     sensor_stream.TYPE: "SENSOR_BATCH",
     1: "SESSION",
     16: "LIGHT",

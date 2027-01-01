@@ -96,3 +96,68 @@ struct SlidingFountain : Fountain {
   void clear(){used=0;reset();}
 };
 }
+
+namespace SateLink {
+// Local rows are sent while scanning. Revisit the trigger and then mix
+// across groups. All layers share the same SD offsets and four accumulators.
+struct LayeredFountain : SlidingFountain {
+  LayeredFountain(){holdoffMs=80000UL;}
+  enum Layer { Local, Critical, Across };
+  Layer layer=Local;
+  uint32_t important=0;
+  uint8_t next=0;
+  bool busy=false,split=false;
+  void append(uint32_t at,uint32_t msFromWindow){
+    if(msFromWindow>=3500 && msFromWindow<=6700)important|=1UL<<(used/8);
+    remember(at);
+  }
+  void local(uint8_t index,uint8_t first,uint8_t rows){
+    start=index;
+    count=used-index<8 ? used-index : 8;
+    row=first;
+    // Scale the last, incomplete block to its actual size.
+    limit=row+(rows*count+7)/8;
+    beginRows();
+  }
+  bool prepareLayer(bool urgent){
+    busy=urgent;
+    if(next<used){
+      layer=Local;
+      local(next,0,busy?1:2);
+      next=used;
+      return true;
+    }
+    if(important){
+      layer=Critical;
+      uint8_t i=0;
+      while(!(important&(1UL<<i)))++i;
+      important&=~(1UL<<i);
+      local(i*8,4,busy?4:12);
+      return true;
+    }
+    if(used<2)return false;
+    layer=Across;
+    prepare(false);
+    step=16;
+    return true;
+  }
+  uint32_t sourceSlot() const {
+    return layer==Across ? slot() : base+offset[start+column];
+  }
+  // Return true once the complete segment has been emitted.
+  bool advanceLayer(){
+    if(layer==Across){
+      if(start+step>=used)return true;
+      start+=step;
+      window();
+      return false;
+    }
+    if(!closing && !split && used<capacity){
+      count=limit=row=column=size=0;
+      return false;
+    }
+    return !prepareLayer(busy);
+  }
+  void discard(){split=false;next=0;important=0;clear();}
+};
+}

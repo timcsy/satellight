@@ -14,6 +14,7 @@ INVENTORY, SELECT, HISTORICAL = 232, 233, 234
 BLIND = 235
 FOUNTAIN = 236
 SLIDING = 237
+LAYERED = 238
 MASK = 0xFFFFFFFF
 
 
@@ -103,14 +104,42 @@ def repair(parity, index):
 
 
 def decode_symbols(groups, packet):
-    if packet.kind == SLIDING:
+    if packet.kind == LAYERED and len(packet.payload) >= 6 and packet.payload[4] & 64:
+        p = packet.payload
+        row = p[4] ^ 64
+        if not p[5] or row & 1 or not 30 <= len(p) <= 124 or len(p) % 2:
+            raise ValueError("paired repair")
+        n = (len(p) - 6) // 2
+        for i in range(2):
+            data = p[:4] + bytes([row + i, p[5]]) + p[6 + i * n : 6 + (i + 1) * n]
+            yield from decode_one(
+                groups,
+                Frame(
+                    packet.kind,
+                    packet.flags,
+                    packet.flight_id,
+                    packet.sequence,
+                    packet.uptime_ms,
+                    data,
+                ),
+            )
+        return
+    yield from decode_one(groups, packet)
+
+
+def decode_one(groups, packet):
+    if packet.kind == LAYERED:
+        key, *args = fountain.layered_symbol(packet)
+    elif packet.kind == SLIDING:
         key, *args = fountain.sliding_symbol(packet)
     else:
         key, *args = fountain.symbol(packet)
     if key not in groups:
         if len(groups) >= 256:
             del groups[next(iter(groups))]
-        groups[key] = fountain.Generation(192 if packet.kind == SLIDING else 16)
+        groups[key] = fountain.Generation(
+            192 if packet.kind in (SLIDING, LAYERED) else 16
+        )
     g = groups[key]
     for j, data in g.add(*args):
         n = 12 + int.from_bytes(data[8:10], "little")
@@ -152,7 +181,7 @@ def rebuild(frames):
 
     def observations():
         for key, packet in index.items():
-            if packet.kind in (FOUNTAIN, SLIDING):
+            if packet.kind in (FOUNTAIN, SLIDING, LAYERED):
                 try:
                     for item in decode_symbols(groups, packet):
                         stats[item[1]] += 1
@@ -348,7 +377,7 @@ class SelectiveFeedback:
         self.stats = Counter()
 
     def _content(self, f):
-        if f.kind in (FOUNTAIN, SLIDING):
+        if f.kind in (FOUNTAIN, SLIDING, LAYERED):
             for source, _ in decode_symbols(self.groups, f):
                 self._content(source)
             return

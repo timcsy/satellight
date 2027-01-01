@@ -63,6 +63,11 @@ jobs:
           arduino-cli compile --fqbn arduino:avr:mega --library "$PWD/flight/SateLink" \
             --build-property "compiler.cpp.extra_flags=-DSATELINK_SLIDING=1" flight/SateLink/examples/EventRecovery
 
+      - name: Compile layered fountain and unequal protection
+        run: |
+          arduino-cli compile --fqbn arduino:avr:mega --library "$PWD/flight/SateLink" \
+            --build-property "compiler.cpp.extra_flags=-DSATELINK_LAYERED=1" flight/SateLink/examples/EventRecovery
+
       - name: Verify AVR output with the station decoder
         run: |
           sudo apt-get update
@@ -118,6 +123,17 @@ jobs:
           python -B ground-station/test_arq.py "$RUNNER_TEMP/sliding" --sliding
           python -B ground-station/test_arq.py "$RUNNER_TEMP/sliding-random" --random-gaps
           python -B ground-station/test_arq.py "$RUNNER_TEMP/sliding-holdout" --holdout
+
+      - name: Compare layered protection and long outages
+        if: runner.os == 'Linux'
+        run: |
+          python -B ground-station/test_arq.py "$RUNNER_TEMP/layers" --layered
+          python -B ground-station/test_arq.py "$RUNNER_TEMP/layers/random" --layered --random-gaps
+          python -B ground-station/test_arq.py "$RUNNER_TEMP/layers/holdout" --layered --holdout
+          python -B ground-station/test_arq.py "$RUNNER_TEMP/layers/long" --long-test
+          python -B ground-station/test_arq.py "$RUNNER_TEMP/layers/tail" --tail-test
+          python -B ground-station/test_arq.py "$RUNNER_TEMP/layers/validation" --layered --validation
+          python -B ground-station/layered_report.py "$RUNNER_TEMP/layers"
 
       - name: Exercise dashboard with local map fixtures
         if: runner.os == 'Linux'

@@ -39,7 +39,7 @@ struct Radio {
       else key.insert(key.end(),b+13,b+19+recovery::get(b+17,2));
       if(!attempted.insert(key).second)repeated+=n;
     }
-    if(p[3]==236 || p[3]==237){
+    if(p[3]==236 || p[3]==237 || p[3]==238){
       if(!p[24]){
         std::vector<uint8_t> key(p+4,p+9);
         key.insert(key.end(),p+29,p+n-4);
@@ -76,9 +76,11 @@ int main(int argc,char **argv){
   RecoveryLink<Journal,16> enhanced(journal,1,384,2048,true);
   enhanced.fec=mode&1;enhanced.redundancy=mode&2;enhanced.replay=mode&4;enhanced.repeatMotion=mode&2;
   enhanced.selective=mode&16;
-  SlidingFountain fountain;
+  LayeredFountain fountain;
+  if(!(mode&1024) || (mode&2048))fountain.holdoffMs=60000UL;
   if(mode&256)fountain.holdoffMs=90000UL;
-  if(mode&512)enhanced.enableSliding(fountain);
+  if(mode&1024)enhanced.enableLayered(fountain);
+  else if(mode&512)enhanced.enableSliding(fountain);
   else if(mode&128)enhanced.enableFountain(fountain);
   else if(mode&64)enhanced.enableAdaptive();
   else if(mode&32)enhanced.enableHybrid();

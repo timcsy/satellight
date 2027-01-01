@@ -111,6 +111,15 @@ def measure(dest, src, cases, modes=(7, 23)):
     allowed = {test_radio.identity(f) for f in src}
     truth = replay.samples(rec.rebuild(src)[0])
     total = replay.events(truth)
+
+    def critical(samples):
+        return sum(
+            n
+            for (_, k, _, t, *_), n in samples.items()
+            if k in (4, 5) and 1108910 <= t < 1111910
+        )
+
+    core = critical(truth)
     rows = []
     for rate, loss, gap, seed, reverse, *offset in cases:
         for mode in modes:
@@ -230,6 +239,8 @@ def measure(dest, src, cases, modes=(7, 23)):
                     systematic=stats["systematic"],
                     fountain=stats["fountain"],
                 )
+            if 1783 in modes:
+                row["critical_pct"] = 100 * critical(got) / core
             if offset:
                 row["start_s"] = offset[0]
             rows.append(row)
@@ -249,9 +260,13 @@ def run(
     sliding=False,
     random_gaps=False,
     holdout=False,
+    layered=False,
+    long_test=False,
+    tail_test=False,
 ):
-    random_gaps = random_gaps or holdout
-    sliding = sliding or random_gaps
+    layered = layered or long_test or tail_test
+    random_gaps = random_gaps or holdout or long_test
+    sliding = sliding or random_gaps or layered
     fountain = fountain or sliding
     adaptive = adaptive or validation or fountain
     hybrid = hybrid or adaptive
@@ -299,6 +314,32 @@ def run(
             for loss in (0, 10, 20, 30)
             for low, high in ((1, 30), (31, 60), (61, 90), (91, 110))
             for seed in (range(30, 40) if holdout else range(20, 30))
+        ]
+    if layered:
+        modes = (247, 759, 3831, 1783) if random_gaps else (247, 759, 1783)
+    if long_test:
+        rng = random.Random(140042)
+        cases = [
+            (
+                rng.choice((384, 768, 1536, 0)),
+                loss,
+                rng.randint(lo, hi),
+                seed,
+                100,
+                rng.randint(0, 240 - hi),
+            )
+            for loss in (0, 10, 20, 30)
+            for lo, hi in ((61, 90), (91, 110), (111, 130))
+            for seed in range(41, 53)
+        ]
+    if tail_test:
+        # No post-blackout drain. The radio stays silent until the recording ends.
+        modes = (247, 759, 3831, 1783)
+        cases = [
+            (768, loss, 240 - start, seed, 100, start)
+            for start in (130, 160, 190)
+            for loss in (10, 30)
+            for seed in range(60, 64)
         ]
     rows = measure(dest, src, cases, modes)
     groups = defaultdict(list)
@@ -389,4 +430,7 @@ if __name__ == "__main__":
         "--sliding" in sys.argv,
         "--random-gaps" in sys.argv,
         "--holdout" in sys.argv,
+        "--layered" in sys.argv,
+        "--long-test" in sys.argv,
+        "--tail-test" in sys.argv,
     )
