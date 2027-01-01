@@ -1,6 +1,6 @@
 # 飛行端二進位資料格式草案 v1
 
-> 狀態：設計草案，尚未核准、尚未實作、尚未用 Teensy 或 E220 驗證。這份文件先固定資料路徑的討論基線；硬體量程、RF MTU 和任務頻率確認後才形成正式協定。
+> 狀態：設計草案，尚未核准、已實作部分地面解碼、尚未用 Teensy 或 E220 驗證。這份文件先固定資料路徑的討論基線；硬體量程、RF MTU 和任務頻率確認後才形成正式協定。
 
 ## 設計原則
 
@@ -56,7 +56,7 @@
   → 編碼 + CRC + sequence
   ├─ SD append-only 記錄：完整樣本優先
   └─ RF TX queue：按研究優先級、頻率和實測鏈路預算取樣/合批
-       → 選定 profile 的 encoder → 地面端 decoder → canonical JSON events
+       → 二進位 encoder → 地面端 decoder → canonical JSON events
 ```
 
 採集/處理模組規劃：
@@ -86,7 +86,7 @@
 ## 待確認後才能凍結的決策
 
 - E220 實際 air rate、UART 資料/封包上限、透明傳輸分段、空中佔用和下行排程。
-- BalloonReceiver 接收介面、成大自建接收器許可及 Base64 raw-log 行為；這些不應阻擋 SD 本機二進位記錄與採集架構設計。
+- 自建接收器的放飛規範與實測；這些不應阻擋 SD 本機二進位記錄與採集架構設計。
 - IMU driver 的原始輸出位寬/scale、磁力計 ODR、AHRS quaternion 慣例與校正設定。
 - GNSS UTC epoch/date/無效 fix 表示、高度基準，以及 GGA 源時鐘/收樣時間。
 - EPS ADC 實際通道、量程和校正；三顆 DS18B20 ROM ID；光感增益、積分時間和合格頻率。
@@ -101,5 +101,5 @@
 - [ ] 加入 mock sensor adapter、各自排程器、佇列和模擬 SD writer；記錄同速/異速事件及 sensor error 情境。
 - [ ] Teensy 端接上 sensor driver 後，對照原始讀值、時間戳、SD decode 回讀；量 I²C 阻塞、漏樣本、SD 最大寫入延遲和 buffer 高水位。
 - [ ] 比較二進位本機記錄與 canonical JSON event round-trip；不把二進位 bytes 誤當 JSON 或假設 RF 接收端已就緒。
-- [ ] 取得 E220/地面站核准和真實 MTU 後再設定 TX frame batching、頻率/優先序、Base64 相容包裝，量有效吞吐、丟包、airtime 與 backlog。
+- [ ] 取得 E220/地面站核准和真實 MTU 後再設定 TX frame batching、頻率/優先序，量有效吞吐、丟包、airtime 與 backlog。
 - [ ] 最後用全感測器最壞負載驗證不阻塞採集、主要科學資料可送達或有已批准的取回/保存路徑，並將證據連回需求/Test ID。

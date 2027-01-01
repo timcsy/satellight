@@ -12,6 +12,16 @@
 
 ## 工作紀錄
 
+### 教師備援分支（日期待確認）
+
+依教師決定，從 main 的 0ca8cb9 分出 `teacher/backup`，收納既有未提交的分析、文件、程式與測試。學生保留主線開發權。教師負責反組譯與完整驗證，實機測試仍待進行。
+
+### 獨立地面站決策（日期待確認）
+
+使用者確認全新介面、自訂二進位傳輸及既有功能不得缺漏。舊版僅供功能對照。
+建立[驗收表](../ground-station/requirements.md)，保留待確認項目。
+Python 串流核心以合成資料通過三組單元測試，未接硬體。已加入 CI，遠端執行未驗證。
+
 ### 2027-01-01 UTC — 飛行端資料格式與採集流程規劃
 
 - **使用者方向：** 地面站自建許可/原始碼回覆尚未取得；先規劃不受接收端選擇阻塞、但直接影響任務資料完整性的飛行端資料收集與處理。使用者此輪要求先規劃，暫不實作程式。
@@ -150,6 +160,18 @@
 ### 日期待補 — 既有軟體與 CI 工作
 
 依現有 [專案計畫](plan.md) 記載，本機已安裝 Arduino/Teensy 工具與課程函式庫、FSW 和 AHRS 範例曾成功編譯、GitHub Actions Markdown 檢查曾通過，儲存庫曾推送至 GitHub。原始執行日期、commit、CI run URL 和編譯日誌未收錄於本紀錄，引用為正式證據前需補存。
+
+### BalloonReceiver 解析流程（日期待確認）
+
+- [BalloonReceiver 靜態分析與測試資料](../ground-station/br-test/README.md)確認 LF 讀行、逗號比對及倍率與偏移運算。待以虛擬串口驗證 $RGBC 顯示及未知行寫入。
+
+- 追查 1.03.03 接收路徑。標頭採大小寫敏感的前綴比對。RX 與 BR 解析前寫入，開檔共享值為零，BR 另有 500 KiB 與 180 秒輪替。即時追讀方案需重新評估。詳見[證據與限制](../ground-station/br-test/analysis.md)。
+- 以合成資料驗證 check_log.py 的一致、差異與讀取失敗結果。尚無 Windows 實測。
+
+### Mac 工作區接收端盤點（日期待確認）
+
+- 檢查 `../各校檔案/預安裝軟體/Balloon_Receiver/`，file 辨識為 Windows PE32，Log 目錄空白，/dev/cu.* 僅有 Bluetooth 與 debug-console。未執行收訊測試。
+- Monitor/br_monitor.cfg 設定 $Temp 第 2 欄與 $ADC 第 2–8 欄。待以 Windows 端已知格式及未知文字對照 SerialPortRx 寫入內容和時間。
 
 ## FRR 與成果報告素材索引
 
