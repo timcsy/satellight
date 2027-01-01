@@ -94,7 +94,18 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
   Window blind_[6];
   uint8_t blindCount_=0,blindLength_=0;
   uint32_t blindCursor_=0;
-  bool blindSecond_=false;
+  bool blindSecond_=false,adaptive_=false;
+  uint32_t lastBackup_=0;
+  bool conserving() const {return adaptive_ && hybrid.fallback;}
+  // No return path: rely on local queue pressure and last known deficit.
+  bool urgent() const {return blindCount_>1 || hybrid.safeRate<320;}
+  bool protecting() const {
+    return blindCount_ && (urgent() || now_-blind_[0].start>=60000UL);
+  }
+  bool fastCopy() const {
+    return conserving() && copyLen_ && traffic(copy_,copyLen_)==Fix &&
+           now_-recovery::get(copy_+13)<=1000;
+  }
   uint8_t gps_[128],gpsLength_=0,block_=6;
   uint32_t gpsCredit_=0,lastEmission_=0;
   bool gpsPayment_=false;
@@ -110,12 +121,16 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
     if(!blindCount_ || blindLength_ || bad_)return;
     Window &w=blind_[0];
     if(now_-w.start<25000UL)return;
+    // Separate the live and replay passes across a possible long outage.
+    if(adaptive_ && !urgent() && now_-w.start<60000UL)return;
     if(blindCursor_<w.first)blindCursor_=w.first;
     if(blindCursor_>=records_){nextBlind();return;}
     if(!readSlot(blindCursor_++))return;
     uint32_t t=recovery::get(historical_+13);
     if(t-w.start<=w.end-w.start){
       if(blindSecond_ && historical_[19]!=4 && historical_[19]!=5)return;
+      // Tail accommodates delayed GPS batches. Repeat only core motion.
+      if(adaptive_ && blindSecond_ && t-w.start>20500UL)return;
       blindLength_=historyLen_;
     } else if(t-w.end<0x80000000UL)nextBlind();
   }
@@ -247,7 +262,7 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
     }
     credit_-=cost;
     if(hybrid.enabled){hybrid.sent+=n;lastEmission_=now_;}
-    if(!check && fec) {
+    if(!check && fec && (group_ || !conserving() || hybrid.deficit>=18 || protecting())) {
       if(!group_)block_=hybrid.groupSize();
       for(uint8_t i=0;i<n;++i) parity_[i]^=b[i];
       if(n>longest_) longest_=n;
@@ -285,7 +300,16 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
     hybrid.enabled=true;selective=true;estimate.automatic=true;
     hybrid.safeRate=simplexRate<96 ? 96 : simplexRate;hybrid.gpsRate=gpsBytesPerSec;
   }
-  uint16_t budget() const {return hybrid.fallback ? hybrid.safeRate : estimate.rate;}
+  void enableAdaptive(uint16_t simplexRate=384,uint16_t gpsBytesPerSec=32){
+    enableHybrid(simplexRate,gpsBytesPerSec);
+    adaptive_=true;
+  }
+  uint16_t budget() const {
+    if(!hybrid.fallback)return estimate.rate;
+    if(conserving() && !protecting() && !urgent() && hybrid.deficit<24)
+      return hybrid.safeRate-hybrid.safeRate/6;
+    return hybrid.safeRate;
+  }
   SelectiveRepeat arq;
   bool selective=false;
   // Accept interleaved E7 rate reports and E9 missing bitmaps.
@@ -400,6 +424,15 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
         if(room<n+22)return false;
         p.activity=now_;
         return extra(radio,0xe8,p.count,p.description,n);
+      }
+    }
+    if(conserving() && copyLen_ && traffic(copy_,copyLen_)==Fix){
+      if(!fastCopy() || (hybrid.deficit<24 && protecting() && now_-lastBackup_<6500))copyLen_=0;
+      else if(now_-copyAt_>=250 && !urgent()){
+        if(room<copyLen_+22)return false;
+        uint8_t n=copyLen_;copyLen_=0;
+        lastBackup_=now_;
+        return extra(radio,0xe5,3,copy_,n);
       }
     }
     if(hybrid.fallback && blindLength_ && (turn_>=1 || !live_.pending())){

@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
+#include <set>
 #include <algorithm>
 #ifdef _WIN32
 #include <io.h>
@@ -23,9 +24,18 @@ struct Radio {
   std::vector<unsigned> delays;
   bool down=false,interactive=false;
   std::vector<uint8_t> inbox;
-  unsigned manifests=0;
+  unsigned manifests=0,repeated=0,packets=0;
+  std::set<std::vector<uint8_t>> attempted;
   size_t write(const uint8_t *p,size_t n){
     sent+=n;
+    ++packets;
+    // Match original batches before the channel drops or blocks anything.
+    if(interactive && (p[3]==228 || p[3]==229 || p[3]==234 || p[3]==235)){
+      const uint8_t *b=p+(p[3]==229 ? 20 : 0);
+      std::vector<uint8_t> key(b+4,b+9);
+      key.insert(key.end(),b+13,b+19+recovery::get(b+17,2));
+      if(!attempted.insert(key).second)repeated+=n;
+    }
     if(p[3]==232)manifests+=n;
     if(p[3]==234 || p[3]==235)back+=n;
     if(p[3]==230)parity+=n;
@@ -55,7 +65,8 @@ int main(int argc,char **argv){
   RecoveryLink<Journal,16> enhanced(journal,1,384,2048,true);
   enhanced.fec=mode&1;enhanced.redundancy=mode&2;enhanced.replay=mode&4;enhanced.repeatMotion=mode&2;
   enhanced.selective=mode&16;
-  if(mode&32)enhanced.enableHybrid();
+  if(mode&64)enhanced.enableAdaptive();
+  else if(mode&32)enhanced.enableHybrid();
   Downlink<16,128> original(rate);
   if(r.interactive){
     HybridPolicy h;
@@ -145,7 +156,13 @@ int main(int argc,char **argv){
     else while(original.send(r)){}
   }
   assert(!have && enhanced.good() && !enhanced.errors);
-  if(diagnostics)fclose(diagnostics);
+  if(diagnostics){
+    fclose(diagnostics);
+    FILE *cost=fopen("cost.csv","w");
+    assert(cost);
+    fprintf(cost,"%u,%u\n",r.repeated,r.packets);
+    fclose(cost);
+  }
   fclose(r.rx);fclose(trace);fclose(source);
   std::sort(r.delays.begin(),r.delays.end());
   unsigned p95=r.delays.empty()?0:r.delays[r.delays.size()*95/100];

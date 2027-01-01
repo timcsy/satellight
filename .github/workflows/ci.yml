@@ -48,6 +48,11 @@ jobs:
           arduino-cli compile --fqbn arduino:avr:mega --library "$PWD/flight/SateLink" \
             --build-property "compiler.cpp.extra_flags=-DSATELINK_HYBRID=1" flight/SateLink/examples/EventRecovery
 
+      - name: Compile adaptive simplex recovery
+        run: |
+          arduino-cli compile --fqbn arduino:avr:mega --library "$PWD/flight/SateLink" \
+            --build-property "compiler.cpp.extra_flags=-DSATELINK_ADAPTIVE=1" flight/SateLink/examples/EventRecovery
+
       - name: Verify AVR output with the station decoder
         run: |
           sudo apt-get update
@@ -85,6 +90,10 @@ jobs:
       - name: Test hybrid protection and reverse-link failures
         if: runner.os == 'Linux'
         run: python -B ground-station/test_arq.py "$RUNNER_TEMP/hybrid" --hybrid
+
+      - name: Compare adaptive simplex airtime and delivery
+        if: runner.os == 'Linux'
+        run: python -B ground-station/test_arq.py "$RUNNER_TEMP/adaptive" --adaptive
 
       - name: Exercise dashboard with local map fixtures
         if: runner.os == 'Linux'

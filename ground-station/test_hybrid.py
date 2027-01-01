@@ -108,3 +108,21 @@ class Hybrid(unittest.TestCase):
             for r in (returned, restored):
                 self.assertEqual(r["transitions"], r["recoveries"])
                 self.assertGreater(r["ack"], 0)
+
+    @unittest.skipUnless(shutil.which("c++"), "C++ compiler required")
+    def test_adaptive_airtime(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            src = test_recovery.prepare(d)
+            old, new, normal, unchanged, _, resumed = test_arq.measure(
+                d, src, [(768, 0, 0, 1, v) for v in (100, 0, 101)], (55, 119)
+            )
+            for key in ("tx_B", "repeated_B", "packets"):
+                self.assertLess(new[key], old[key])
+            for key in ("event_pct", "gps_display_pct"):
+                self.assertEqual(new[key], 100)
+            self.assertEqual(new["gps_replaced"], 0)
+            self.assertGreater(new["eff_pct"], old["eff_pct"])
+            self.assertEqual(normal, {**unchanged, "mode": 55})
+            self.assertGreater(resumed["recoveries"], 0)
+            self.assertEqual(resumed["recoveries"], resumed["transitions"])

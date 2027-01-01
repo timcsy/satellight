@@ -179,7 +179,7 @@ def measure(dest, src, cases, modes=(7, 23)):
                 "abandoned": gaveup,
                 "gps_p95_ms": delay,
             }
-            if 55 in modes:
+            if 55 in modes or 119 in modes:
                 from telemetry import Decoder
 
                 display = Decoder(True)
@@ -193,7 +193,7 @@ def measure(dest, src, cases, modes=(7, 23)):
                 )
                 row["fast_samples"] = display.fast_gps_samples
                 diag = {}
-                if mode == 55:
+                if mode & 32:
                     with (dest / "link.csv").open() as file:
                         diag = list(csv.DictReader(file))[-1]
                 for key in (
@@ -216,8 +216,14 @@ def measure(dest, src, cases, modes=(7, 23)):
                     and reverse in (0, 100, 101)
                 ):
                     (dest / f"rx-{reverse}-{mode}.bin").write_bytes(wire)
-                    if mode == 55:
+                    if mode == max(modes):
                         shutil.copy(dest / "link.csv", dest / f"link-{reverse}.csv")
+            if 119 in modes:
+                cost = dest / "cost.csv"
+                repeated, packets = map(int, cost.read_text().split(","))
+                cost.unlink()
+                row.update(repeated_B=repeated, packets=packets)
+                assert 0 <= repeated <= tx and packets > 0
             rows.append(row)
             if (rate, loss, gap, reverse, seed) == (768, 10, 20, 0, 1):
                 (dest / f"case-{mode}.bin").write_bytes(wire)
@@ -226,7 +232,9 @@ def measure(dest, src, cases, modes=(7, 23)):
     return rows
 
 
-def run(dest, hybrid=False):
+def run(dest, hybrid=False, adaptive=False, validation=False):
+    adaptive = adaptive or validation
+    hybrid = hybrid or adaptive
     src = replay.prepare(dest)
     cases = [
         (r, l, g, s, 0)
@@ -246,7 +254,14 @@ def run(dest, hybrid=False):
             if (r, l, g) != (768, 10, 20)
         )
         cases.extend((768, 10, 20, s, v) for v in (101, 102, 103) for s in (1, 2, 3))
-    rows = measure(dest, src, cases, (23, 55) if hybrid else (7, 23))
+    if validation:
+        cases = [
+            (768, loss, gap, seed, 100)
+            for loss, gap in ((10, 20), (30, 60), (15, 40), (20, 90))
+            for seed in range(4, 14)
+        ]
+    modes = (55, 119) if adaptive else (23, 55) if hybrid else (7, 23)
+    rows = measure(dest, src, cases, modes)
     groups = defaultdict(list)
     for r in rows:
         groups[tuple(r[k] for k in ("rate", "loss", "gap", "reverse", "mode"))].append(
@@ -268,6 +283,7 @@ def run(dest, hybrid=False):
             w.writerows(data)
     if hybrid:
         (dest / "link.csv").unlink()
+        (dest / "cost.csv").unlink(missing_ok=True)
     for name in ("received.bin", "trace.csv", "experiment.exe"):
         (dest / name).unlink()
 
@@ -324,4 +340,9 @@ class Selective(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]), "--hybrid" in sys.argv)
+    run(
+        Path(sys.argv[1]),
+        "--hybrid" in sys.argv,
+        "--adaptive" in sys.argv,
+        "--validation" in sys.argv,
+    )
