@@ -121,6 +121,18 @@
         <div id="downloads" class="row"></div>
       </article>
       <article>
+        <div class="row">
+          <h2>事件資料時間軸</h2>
+          <button id="mergeHistory">重新拼接</button>
+          <select id="historyChannel" aria-label="時間軸感測器" hidden></select>
+        </div>
+        <p id="historyNote">依 E4 原始採樣時間排序。補傳紀錄只加入歷史資料。</p>
+        <div id="historyPanel" hidden>
+          <canvas id="historyChart" aria-label="依採樣時間排列的原始讀值"></canvas>
+          <small>藍綠 · 即時　黃 · FEC　紫 · 重要副本　橙 · SD 補傳　空白 · 無有效讀值</small>
+        </div>
+      </article>
+      <article>
         <h2>BalloonReceiver 教學回放包</h2>
         <p>
           從上方正在檢視的整場任務產生低頻文字。保留 RX、BR

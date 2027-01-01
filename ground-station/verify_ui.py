@@ -193,7 +193,12 @@ def check(browser, origin):
     sim = Simulator()
     stream = sim.tick()
     e3 = struct.pack("<BBBBBHhh", 18, 16, 2, 0, 0, 0, 2600, 2605)
-    for mode, blob in [("legacy", LEGACY), ("binary", stream + packet(227, e3, sim.seq, 0))]:
+    pressure = bytes.fromhex("03 11 01 10 00 00 20") + struct.pack("<I", 101325)
+    earlier = packet(228, pressure, 1, 100)
+    stream += packet(227, e3, sim.seq, 0)
+    stream += packet(228, pressure[:-4] + struct.pack("<I", 100000), sim.seq+1, 300)
+    stream += packet(229, b"\x02" + earlier, sim.seq+2, 500)
+    for mode, blob in [("legacy", LEGACY), ("binary", stream)]:
         click("#navarchive")
         page.select_option("#source", mode)
         page.set_input_files(
@@ -210,7 +215,12 @@ def check(browser, origin):
             expect(at("#outside")).to_contain_text("超出底圖")
             expect(at("#fix")).to_contain_text("12:35:19")
         else:
-            assert page.evaluate("v.TopR===14200 && v.Tin===26.75")
+            page.evaluate("end=data.count;poll()")
+            page.wait_for_function("v.TopR===14200 && v.Tin===26.75 && v.Pa===100000")
+            click("#navarchive")
+            click("#mergeHistory")
+            expect(at("#historyNote")).to_contain_text("2 筆 · 非即時 1 筆")
+            assert page.evaluate("[...historyGroups.values()][0].map(p=>p[1])")==[101325,100000]
         click("#live")
         page.wait_for_function('!session&&data.session.endsWith("sim")')
     page.set_viewport_size({"width": 390, "height": 844})

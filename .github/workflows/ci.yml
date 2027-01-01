@@ -31,7 +31,7 @@ jobs:
           library="$PWD/flight/SateLink"
           for example in "$library"/examples/*; do
             board=uno
-            if [ "$(basename "$example")" = AdaptiveRadio ]; then board=mega; fi
+            case "$(basename "$example")" in AdaptiveRadio|EventRecovery) board=mega ;; esac
             for mode in 0 1; do
               arduino-cli compile --fqbn "arduino:avr:$board" --library "$library" \
                 --build-property "compiler.cpp.extra_flags=-DBINARY_MODE=$mode" "$example"
@@ -63,6 +63,10 @@ jobs:
       - name: Replay adaptive downlink and verify raw journal
         if: runner.os == 'Linux'
         run: python -B ground-station/test_radio.py "$RUNNER_TEMP/downlink"
+
+      - name: Test outage recovery, feedback and parity
+        if: runner.os == 'Linux'
+        run: python -B ground-station/test_recovery.py "$RUNNER_TEMP/recovery"
 
       - name: Exercise dashboard with local map fixtures
         if: runner.os == 'Linux'

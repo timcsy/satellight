@@ -86,6 +86,9 @@ def export(db, kind):
                     )
             except ValueError:
                 continue
+    elif kind == "timeline":
+        import recovery
+        recovery.export(db, buf)
     elif kind == "sensors":
         from receiver import Frame
         rows = db.execute("select kind,flags,flight,seq,ms,payload from frames where kind=228 order by rowid")
@@ -225,6 +228,12 @@ class Handler(BaseHTTPRequestHandler):
             )
         db = sqlite3.connect(folder / "events.db")
         try:
+            if path == "/reconstructed":
+                import recovery
+                return self.send(
+                    recovery.reconstructed(db), "application/octet-stream",
+                    name=name + "-reconstructed.bin",
+                )
             if path == "/csv":
                 return self.send(
                     export(db, q["kind"]),

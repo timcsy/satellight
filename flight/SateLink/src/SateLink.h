@@ -5,6 +5,7 @@
 #include "TemperatureBatch.h"
 #include "SensorStream.h"
 #include "Downlink.h"
+#include "RecoveryLink.h"
 
 namespace SateLink {
 using namespace SatellightText;

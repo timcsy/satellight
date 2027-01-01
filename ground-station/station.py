@@ -1,6 +1,8 @@
 """Local station. A single writer owns the serial port and capture files."""
 
 import json
+import os
+import recovery
 import shutil
 import sqlite3
 import threading
@@ -141,6 +143,7 @@ class Run:
         (path / "config.json").write_text(json.dumps(cfg))
         self.cap = Capture(path, cfg)
         self.rx = Receiver(self.cap)
+        self.feedback = recovery.Feedback()
         self.dec = Decoder(mode == "sim")
         self.db = sqlite3.connect(path / "events.db", check_same_thread=False)
         self.db.executescript("""CREATE TABLE samples(id INTEGER PRIMARY KEY,t REAL,s TEXT);
@@ -190,6 +193,7 @@ class Run:
         stamp = self.tick if self.mode == "sim" else now
         d = self.dec
         for f in frames:
+            self.feedback.observe(f)
             self.db.execute(
                 "insert into frames values(?,?,?,?,?,?,?)",
                 (now, f.flight_id, f.sequence, f.uptime_ms, f.kind, f.flags, f.payload),
@@ -421,6 +425,10 @@ class Station:
                 self.backlog = waiting
                 self.peak = max(waiting, self.peak)
                 data = self.port.read(min(waiting or 1, 65536))
+                if os.getenv("SATELINK_FEEDBACK") == "1":
+                    message = self.run.feedback.report(time.monotonic())
+                    if message and self.port.device.write(message) != len(message):
+                        raise OSError("回報短寫")
             except (OSError, serial.SerialException) as e:
                 self.disconnected = self.disconnected or now
                 self.error = str(e)

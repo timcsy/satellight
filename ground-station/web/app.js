@@ -1,3 +1,5 @@
+let historySession;
+const historyGroups = new Map();
 const $ = (id) => document.getElementById(id),
   esc = (x) =>
     String(x)
@@ -372,13 +374,20 @@ function update() {
   if (!$("brDownload").dataset.busy)
     $("brDownload").disabled =
       !data.session || data.session.endsWith("-legacy");
+  if (historySession !== data.session) {
+    historySession = data.session;
+    historyGroups.clear();
+    $("historyPanel").hidden = $("historyChannel").hidden = true;
+    $("historyNote").textContent = "依 E4 原始採樣時間排序。補傳紀錄只加入歷史資料。";
+  }
+  $("mergeHistory").disabled = !data.session || data.session.endsWith("legacy");
   $("sessionName").textContent = data.session || "未選取任務";
   $("downloads").innerHTML = data.session
     ? Object.entries({
         raw: "RX 原始檔",
         index: "接收索引",
         gps: "定位 CSV",
-        ...(data.session.endsWith("legacy") ? {} : { frames: "封包 CSV", sensors: "E4 逐筆 CSV" }),
+        ...(data.session.endsWith("legacy") ? {} : { frames: "封包 CSV", sensors: "E4 逐筆 CSV", timeline: "補傳合併時間軸 CSV", reconstructed: "重建回放 BIN" }),
         data: "感測 CSV",
         error: "錯誤 CSV",
         tx: "發送 CSV",
@@ -386,7 +395,7 @@ function update() {
         .map(
           ([k, l]) =>
             '<a href="/' +
-            (k === "raw" || k === "index" ? k + "?" : "csv?kind=" + k + "&") +
+            (k === "raw" || k === "index" || k === "reconstructed" ? k + "?" : "csv?kind=" + k + "&") +
             "session=" +
             encodeURIComponent(data.session) +
             '">' +
@@ -1026,5 +1035,65 @@ $("brDownload").onclick = async () => {
   } finally {
     delete button.dataset.busy;
     button.disabled = false;
+  }
+};
+
+function drawHistory() {
+  const points = historyGroups.get($("historyChannel").value);
+  if (!points?.length) return;
+  $("historyPanel").hidden = false;
+  const canvas = $("historyChart"), ctx = canvas.getContext("2d");
+  const width = (canvas.width = canvas.clientWidth * 2);
+  canvas.height = 300;
+  const a = points[0][0], b = points.at(-1)[0];
+  let lo = Infinity, hi = -Infinity, restored = 0, invalid = 0;
+  for (const [,y,how,ok] of points) {
+    if (how !== "live") restored++;
+    if (!ok) { invalid++; continue; }
+    lo = Math.min(lo,y);
+    hi = Math.max(hi,y);
+  }
+  $("historyNote").textContent =
+    points.length + " 筆 · 非即時 " + restored + " 筆 · 無效 " + invalid +
+    " 筆 · 相對秒 " + a / 1000 + " – " + b / 1000 +
+    (hi >= lo ? " · 範圍 " + lo + " – " + hi : "");
+  for (const [t,y,how,ok] of points) {
+    if (!ok) continue;
+    ctx.fillStyle = how.startsWith("fec") ? "#ffe36b" :
+      how === "replay" ? "#ff944d" : how === "redundant" ? "#c7a1ff" : "#44d5cb";
+    ctx.fillRect(3+(width-10)*(t-a)/(b-a || 1), 146-(y-(lo+hi)/2)*270/(hi-lo || 1),5,5);
+  }
+}
+$("historyChannel").onchange = drawHistory;
+$("mergeHistory").onclick = async () => {
+  const name = data.session;
+  $("historyNote").textContent = "正在核對封包與採樣時間…";
+  try {
+    const res = await fetch("/csv?kind=timeline&session=" + encodeURIComponent(name));
+    if (!res.ok) throw Error("無法讀取歷史資料");
+    const csv = await res.text();
+    if (data.session !== name) return;
+    historyGroups.clear();
+    const labels = {
+      gps: ["UTC 秒","緯度 E7","經度 E7","海拔 cm","定位品質","衛星數","HDOP ×100"],
+      accel_raw: ["加速度 X","加速度 Y","加速度 Z"],
+      gyro_raw: ["角速度 X","角速度 Y","角速度 Z"],
+      pressure_pa: ["氣壓 Pa"], msl_cm: ["高度 cm"]
+    };
+    for (const line of csv.trim().split(/\r?\n/).slice(1)) {
+      const [id,t,k,s,,q,how,,...v] = line.split(",");
+      labels[k].forEach((label,i) => {
+        const key = id + " / " + s + " · " + label;
+        const valid = (+q & 7) === 1 && (k !== "gps" || i >= 4 || +v[4] > 0);
+        if (!historyGroups.has(key)) historyGroups.set(key,[]);
+        historyGroups.get(key).push([+t,+v[i],how,valid]);
+      });
+    }
+    options("historyChannel",pairs([...historyGroups.keys()]));
+    $("historyChannel").hidden = $("historyPanel").hidden = !historyGroups.size;
+    if (historyGroups.size) drawHistory();
+    else $("historyNote").textContent = "這個任務沒有 E4 樣本。";
+  } catch (e) {
+    $("historyNote").textContent = e.message;
   }
 };

@@ -13,6 +13,8 @@ POWER = ["VepsG", "Vbatt", "Vsolar", "TS", "3V3", "5V", "3V3efuse"]
 TEMPS = ["Tin", "Tout", "Tsink"]
 FACES = ["Top", "Bottom", "A", "B", "C"]
 NAMES = {
+    229: "HISTORICAL_COPY",
+    230: "XOR_PARITY",
     sensor_stream.TYPE: "SENSOR_BATCH",
     1: "SESSION",
     16: "LIGHT",
