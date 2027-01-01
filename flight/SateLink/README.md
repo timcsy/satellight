@@ -1,10 +1,79 @@
-# SatellightText 教師實驗版 0.2
+# SateLink 教師實驗版 0.3
 
-在 Arduino IDE 以 ZIP 安裝，於範例選單開啟 SatellightText。
+在 Arduino IDE 以 ZIP 安裝，於範例選單開啟 SateLink。
 先在 USB 練習，範例不會設定無線電。每次修改 BINARY_MODE 後須重新編譯上傳。
 0 為文字，1 為二進位，接收端須另行選擇相同格式。序列監控視窗直接顯示二進位會有亂碼。
 
-## 選擇練習
+## 從 TelemetryBasic 開始
+
+Arduino IDE 安裝後選「檔案 → 範例 → SateLink → TelemetryBasic」。
+先用 USB 觀察文字，確認兩端認得標頭、欄位與序號，再把 BINARY_MODE 改為 1。
+以下在已執行 initRF() 的課堂程式使用，範例本身只接 USB。
+
+~~~cpp
+#include <SateLink.h>
+#include "RF_Config.h"
+#define BINARY_MODE 1
+uint32_t seq = 1;
+
+void setup() {
+  initRF(); // 原課程 RF_Config.h 負責初始化，請保留原本的 include
+  Telemetry.begin(RF_UART, BINARY_MODE);
+  Telemetry.setDebug(Serial); // 選用，必須與 RF_UART 不同
+}
+
+void loop() {
+  float c = 26.31f;
+  Telemetry.print("SECEP,");
+  Telemetry.print(seq++);
+  Telemetry.print(",TEMP,");
+  Telemetry.println(c, 2);
+  delay(1000);
+}
+~~~
+
+Telemetry.begin 只綁定已初始化的輸出埠，不改接腳、鮑率或無線電設定。
+重綁會先送出舊埠的待送批次，成功後重設所有選項，未完成一行時拒絕重綁。
+學生可保留完整字串 Telemetry.println(line)，或用上方四行直接傳數值。
+文字模式可印一般文字，二進位僅接受下方約定的溫度格式。
+若使用 K，請改用 Telemetry.begin(RF_UART, BINARY_MODE, SateLink::UnitK)。
+printf 是限格式的完整一行，會自行換行，只支援以下對應文法，無任意格式推斷。
+
+~~~cpp
+// Unit J
+Telemetry.printf("SECEP,%lu,TEMP,%.2f", seq++, c);
+// Unit K（另一次練習）
+Telemetry.printf("$Temp,%.2f", c);
+~~~
+
+## 取樣、除錯和壓縮
+
+參考 TelemetryBatch。設定順序為 begin 後、第一筆資料前。
+下列選項都可省略，請檢查每個呼叫的布林回傳值。
+
+~~~cpp
+Telemetry.setSampleRate(10);
+if (BINARY_MODE) {
+  Telemetry.setCompression(DELTA);
+  Telemetry.setKeyframeInterval(5);
+}
+~~~
+
+- setSampleRate 設定每秒輸出選樣頻率（1–1000，0 關閉），不啟動感測器。
+  於行首判斷，第一筆通過。已篩掉的行為 Skipped，除錯埠仍會印出。
+  逐筆模式保留 J 原序號，因此計算通訊缺號時請核對實際下行紀錄。
+- DELTA 只支援二進位，預設等候上限 500 ms，可用第二個參數改毫秒數。
+  setKeyframeInterval 設每批最多 1–32 筆，預設 5。每批自帶完整首值，
+  下行以批次編號，不攜帶各筆文字序號。主迴圈常呼叫 Telemetry.poll()，
+  停止前呼叫 Telemetry.flush() 送出剩餘資料。這不保證對端已收。
+- setDebug 同步複製原始文字，可能阻塞；disableDebug 關閉複製。
+  status、errors 與 debugErrors 可分別查最近結果、輸出錯誤計數和除錯寫入錯誤。
+  狀態 Buffered 代表尚未成包。請從單一主迴圈依序呼叫，避免交錯兩筆。
+- Telemetry 是單一資料流，另有多路或學生自訂需求時使用下列低階介面。
+  舊 SatellightText.h、FastPrint.h 及 TemperatureBatch.h 均保留。
+  若同時安裝舊庫且 IDE 出現同名標頭，請檢查編譯訊息中的實際庫路徑。
+
+## 保留的練習
 
 - OneFlag 保留 print、println 寫法。文字模式直接使用 Serial，
   二進位直接讀取各次呼叫的型別與數值，保留學生寫的 SECEP 序號。每四筆模擬一次 NA。

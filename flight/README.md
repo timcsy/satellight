@@ -8,7 +8,8 @@
 
 ## 教師版 Arduino 練習
 
-[SatellightText](SatellightText/README.md) 包含 OneFlag、Direct、Temperature 與 MultiRate。
+[SateLink](SateLink/README.md) 建議從 TelemetryBasic、TelemetryBatch 開始。
+舊例 OneFlag、Direct、Temperature、MultiRate 與 StudentPolicy 仍可使用。
 使用 USB 模擬練習，不必啟動網站。學生先完成 Unit J03 的文字格式，
 核對 USB 與地面紀錄，再換編碼；應保留自己的原始程式與原始資料。
 

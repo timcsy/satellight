@@ -230,7 +230,14 @@ Chrome 以測試底圖驗證網站與既有功能；另用本機底圖存下 12 
 
 ## 2027-01-01 17:09 文字寫法與進階策略分層
 
-[SatellightText 0.2](../flight/SatellightText/README.md) 以 OneFlag 為預設練習。
+[SatellightText 0.2](../flight/SateLink/README.md) 以 OneFlag 為預設練習。
 先用原生文字核對資料，切旗標後保留相同的四行列印程式，不強制學生實作編碼器。
 進階練習可自行修改 StudentPolicy 的取樣、關鍵值及差分，或接手 submit。
 目前快速路徑涵蓋 J/K 溫度指定文法，其他格式須分別定義欄位與驗證。
+
+## 2027-01-01 17:19 SateLink 0.3
+
+教師版 Arduino 庫改名 [SateLink](../flight/SateLink/README.md)，以 Telemetry 為課堂入口。
+維持原始列印、標頭和序號練習。USB 除錯、下行限頻與 E2 批次均為選用。
+授課先核對原文，再觀察限頻與批次會怎樣改變序號。
+保留低階介面與學生策略範例。待實機量測實際連續輸出、堆疊和頻寬。

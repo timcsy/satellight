@@ -14,6 +14,9 @@ for i, name in enumerate(
         "direct-text",
         "direct-bin",
         "typed-print",
+        "SateLink-text",
+        "SateLink-bin",
+        "SateLink-debug",
     ]
 ):
     with TemporaryDirectory() as tmp:
@@ -23,7 +26,7 @@ for i, name in enumerate(
             "-b",
             "arduino:avr:uno",
             "--library",
-            str(base / "SatellightText"),
+            str(base / "SateLink"),
             "--build-property",
             f"compiler.cpp.extra_flags=-DCASE={i}",
             "--output-dir",
@@ -53,9 +56,9 @@ for i, name in enumerate(
         assert m, out
         payload = bytes.fromhex(m[2].decode())
         print(int(m[1]), payload.hex(), flush=True)
-        if i in (0, 1, 3):
+        if i in (0, 1, 3, 6):
             assert payload == b"SECEP,42,TEMP,26.31\r\n"
         if i == 2:
             reference = payload
-        if i in (4, 5):
+        if i in (4, 5, 7, 8):
             assert reference == payload

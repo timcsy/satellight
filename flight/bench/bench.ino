@@ -8,7 +8,13 @@ struct Sink : Print {
   uint8_t data[80], n=0;
   size_t write(uint8_t b) override { data[n++]=b; return 1; }
 } sink;
-#if CASE == 1 || CASE == 2
+#if CASE >= 6
+#include <SateLink.h>
+#define linkOut Telemetry
+#if CASE == 8
+Sink usb;
+#endif
+#elif CASE == 1 || CASE == 2
 SatellightText::Link linkOut(sink, CASE == 2, SatellightText::UnitJ);
 #elif CASE == 5
 SatellightText::FastPrint<Sink> linkOut(sink);
@@ -19,12 +25,18 @@ volatile uint32_t seq=42;
 volatile int16_t raw=2631;
 void setup() {
   Serial.begin(115200);
+#if CASE >= 6
+  Telemetry.begin(sink,CASE != 6);
+#if CASE == 8
+  Telemetry.setDebug(usb);
+#endif
+#endif
   noInterrupts();
   TCCR1A=0; TCCR1B=1;
   TCNT1=0;
   uint32_t s=seq;
   int16_t v=raw;
-#if CASE < 3 || CASE == 5
+#if CASE < 3 || CASE >= 5
   linkOut.print("SECEP,");
   linkOut.print(s);
   linkOut.print(",TEMP,");

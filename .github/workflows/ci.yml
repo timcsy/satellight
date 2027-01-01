@@ -27,7 +27,7 @@ jobs:
       - run: arduino-cli core install arduino:avr@1.8.8
       - name: Compile both classroom modes
         run: |
-          library="$PWD/flight/SatellightText"
+          library="$PWD/flight/SateLink"
           for example in "$library"/examples/*; do
             for mode in 0 1; do
               arduino-cli compile --fqbn arduino:avr:uno --library "$library" \
