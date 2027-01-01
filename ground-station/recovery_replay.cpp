@@ -4,6 +4,10 @@
 #include <cstdlib>
 #include <vector>
 #include <algorithm>
+#ifdef _WIN32
+#include <io.h>
+#include <fcntl.h>
+#endif
 using namespace SateLink;
 struct Journal {
   FILE *fp=tmpfile();
@@ -17,9 +21,13 @@ struct Radio {
   uint32_t now=0,tokens=0,sent=0,delivered=0,interval=0,blocked=0,dropped=0,parity=0,copies=0,back=0;
   unsigned seed,loss;
   std::vector<unsigned> delays;
-  bool down=false;
+  bool down=false,interactive=false;
+  std::vector<uint8_t> inbox;
+  unsigned manifests=0;
   size_t write(const uint8_t *p,size_t n){
     sent+=n;
+    if(p[3]==232)manifests+=n;
+    if(p[3]==234)back+=n;
     if(p[3]==230)parity+=n;
     if(p[3]==229)(p[19]==1?copies:back)+=n;
     if(down || tokens<n*1000){++blocked;return n;}
@@ -27,20 +35,42 @@ struct Radio {
     seed=seed*1664525u+1013904223u;
     if((seed>>8)%100<loss){++dropped;return n;}
     if(p[3]==228 && p[19]==1) delays.push_back(now-recovery::get(p+13));
+    if(interactive) inbox.insert(inbox.end(),p,p+n);
     delivered+=n;interval+=n;
     assert(fwrite(p,1,n,rx)==n);
     return n;
   }
 };
 int main(int argc,char **argv){
-  assert(argc==6);
+  assert(argc==6 || argc==7);
+#ifdef _WIN32
+  _setmode(_fileno(stdin),_O_BINARY);
+  _setmode(_fileno(stdout),_O_BINARY);
+#endif
   unsigned rate=atoi(argv[1]),outage=atoi(argv[3]),mode=atoi(argv[4]);
   Radio r;r.loss=atoi(argv[2]);r.seed=atoi(argv[5]);
+  r.interactive=argc==7;
   Journal journal;
   assert(journal.fp && r.rx);
   RecoveryLink<Journal,16> enhanced(journal,1,384,2048,true);
   enhanced.fec=mode&1;enhanced.redundancy=mode&2;enhanced.replay=mode&4;enhanced.repeatMotion=mode&2;
+  enhanced.selective=mode&16;
   Downlink<16,128> original(rate);
+  if(r.interactive){
+    SelectiveRepeat a;
+    auto &p=a.pages[0];
+    p.id=4;p.count=5;p.probes=1;p.ready=true;
+    assert(!a.accept(8,1,1,1) && !a.accept(4,1,32,1));
+    assert(a.accept(4,0xffffffff,0x15,1));
+    assert(p.needed(0,1) && !p.needed(1,1) && p.needed(2,1));
+    assert(!a.accept(4,0xffffffff,0,2));
+    assert(a.accept(4,0,0x1e,3) && p.pending==0x14);
+    assert(!a.accept(4,0xfffffffe,0x1f,4));
+    p.sentAt[2]=0xffffff01;
+    assert(!p.needed(2,10) && p.needed(2,2000));
+    assert(a.accept(4,1,0,5) && a.confirmed==5 && !p.ready);
+    assert(!a.accept(4,2,1,6));
+  }
   FlightState state;state.phase=Ascent;
   FILE *source=fopen("source.bin","rb"),*trace=fopen("trace.csv","w");
   assert(source && trace);
@@ -53,8 +83,21 @@ int main(int argc,char **argv){
     r.tokens=r.down?0:r.tokens+10*speed;
     if(r.tokens>256000)r.tokens=256000;
     if(t==1110410){state.phase=Descent;state.trigger(Burst,t);}
+    if(r.interactive && t%500==0){
+      uint32_t bytes=r.inbox.size();
+      assert(fwrite(&bytes,4,1,stdout)==1);
+      if(bytes) assert(fwrite(r.inbox.data(),1,bytes,stdout)==bytes);
+      fflush(stdout);
+      r.inbox.clear();
+      uint32_t len;
+      assert(fread(&len,4,1,stdin)==1 && len<=4096);
+      for(unsigned i=0;i<len;i++){
+        int b=getchar(); assert(b!=EOF);
+        if(!r.down)enhanced.feedback(b,t);
+      }
+    }
     if(t%2000==0 && t>1080000){
-      if(!r.down) {
+      if(!r.down && !r.interactive) {
         using namespace SatellightText::detail;
         uint8_t report[23]={'S','L',1,0xe7,1};
         put(report+5,1,4); put(report+9,t/2000,4);
@@ -83,5 +126,8 @@ int main(int argc,char **argv){
   fclose(r.rx);fclose(trace);fclose(source);
   std::sort(r.delays.begin(),r.delays.end());
   unsigned p95=r.delays.empty()?0:r.delays[r.delays.size()*95/100];
+  if(r.interactive)printf("%u %lu %lu %lu %lu %lu ",r.manifests,(unsigned long)enhanced.arq.next,
+    (unsigned long)enhanced.arq.confirmed,(unsigned long)enhanced.arq.requested,
+    (unsigned long)enhanced.arq.retries,(unsigned long)enhanced.arq.abandoned);
   printf("%u %u %u %u %u %u %u %u\n",r.sent,r.delivered,r.blocked,r.dropped,r.parity,r.copies,r.back,p95);
 }

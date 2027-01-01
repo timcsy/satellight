@@ -38,6 +38,11 @@ jobs:
             done
           done
 
+      - name: Compile two-way selective repeat
+        run: |
+          arduino-cli compile --fqbn arduino:avr:mega --library "$PWD/flight/SateLink" \
+            --build-property "compiler.cpp.extra_flags=-DSATELINK_ARQ=1" flight/SateLink/examples/EventRecovery
+
       - name: Verify AVR output with the station decoder
         run: |
           sudo apt-get update
@@ -67,6 +72,10 @@ jobs:
       - name: Test outage recovery, feedback and parity
         if: runner.os == 'Linux'
         run: python -B ground-station/test_recovery.py "$RUNNER_TEMP/recovery"
+
+      - name: Compare bidirectional selective repeat with event replay
+        if: runner.os == 'Linux'
+        run: python -B ground-station/test_arq.py "$RUNNER_TEMP/arq"
 
       - name: Exercise dashboard with local map fixtures
         if: runner.os == 'Linux'

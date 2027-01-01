@@ -228,3 +228,28 @@ E4 批次以每筆 128 B 補零寫入，供延遲讀取。後者不是連續 v1 
   回報未提供身分認證，限受控實驗。失聯超過五秒會暫停補傳並降到 96 B/s 探測。
 - 先用普通接收，再以地面站「任務檔案」的「重新拼接」核對。看時間軸上的
   來源、缺口和無效樣本，另下載合併 CSV 和重建 BIN。請同時保留原始 RX。
+
+## 0.9 選擇性重傳實驗
+
+EventRecovery 的 SATELINK_ARQ 預設 0。原課堂文字與單向實驗不需變更。
+先用 0.8 主動補傳作對照，再嘗試雙向 ARQ。兩端都要開啟才會補傳。
+
+1. 飛行端將範例的 SATELINK_ARQ 改成 1，或編譯時指定 -DSATELINK_ARQ=1。
+   自訂程式在第一批前設 linkOut.selective=true，並讓 Serial1 收到的每個位元組
+   進入 linkOut.feedback(byte,millis())。保留原本的 tick、send 及 RAW.BIN 寫入。
+2. 地面站從 ground-station 目錄執行下列命令。只有選擇實體串列接收時
+   才會寫回 E7 和 E9。請使用受控雙向實驗鏈路並核對不同任務的 flight ID。
+   只有舊版速率回報時，請勿開啟飛行端 ARQ。
+3. 在鏈路診斷查看待補批數與回報數。任務檔案中重新拼接可看時間軸及 CSV，
+   via 欄的 arq 與 fec+arq 分別是選擇性重傳與經 XOR 修復的選擇性重傳。
+4. 比較七個批次中缺第 2、5 批時的位圖（以第一批為 bit 0）。
+   若第 2 批由 XOR 補回，重新計算仍要請求的位圖。保留原始取樣、時間、
+   分批和事件判定練習，另評估回報、清單與等待時間的代價。
+
+~~~sh
+SATELINK_FEEDBACK=1 SATELINK_ARQ=1 python3 -B server.py
+~~~
+
+linkOut.arq.confirmed 是整頁已確認的批數，包含一開始就收到的批次。
+requested 計第一次缺件數，retries 計再次傳送數，abandoned 是放棄頁數。
+無反向通道時不猜測缺件，原始紀錄仍獨立保存。0.9 未實作跨重啟續傳。

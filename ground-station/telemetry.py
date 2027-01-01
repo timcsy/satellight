@@ -15,6 +15,8 @@ FACES = ["Top", "Bottom", "A", "B", "C"]
 NAMES = {
     229: "HISTORICAL_COPY",
     230: "XOR_PARITY",
+    232: "EVENT_INVENTORY",
+    234: "ARQ_HISTORY",
     sensor_stream.TYPE: "SENSOR_BATCH",
     1: "SESSION",
     16: "LIGHT",

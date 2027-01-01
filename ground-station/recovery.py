@@ -9,6 +9,7 @@ import sensor_stream as ss
 from receiver import HEADER, SYNC, Frame
 
 COPY, PARITY, REPORT = 229, 230, 231
+INVENTORY, SELECT, HISTORICAL = 232, 233, 234
 MASK = 0xFFFFFFFF
 
 
@@ -41,6 +42,10 @@ def checked(b, flight):
 
 
 def unwrap(f):
+    if f.kind == HISTORICAL:
+        return Frame(
+            ss.TYPE, f.flags, f.flight_id, f.sequence, f.uptime_ms, f.payload
+        ), "arq"
     if f.kind != COPY:
         return f, "live"
     if f.flags != 1 or not f.payload or f.payload[0] not in (1, 2):
@@ -107,11 +112,11 @@ def rebuild(frames):
     records = {}
     origins = {}
     for key, packet in index.items():
-        if packet.kind == PARITY:
+        if packet.kind in (PARITY, INVENTORY, SELECT):
             continue
         try:
             f, mode = unwrap(packet)
-            rank = {"live": 0, "redundant": 2, "replay": 4}[mode] + int(
+            rank = {"live": 0, "redundant": 2, "replay": 4, "arq": 4}[mode] + int(
                 key in recovered
             )
             if key in recovered:
@@ -178,7 +183,23 @@ def export(db, stream):
     records, stats = from_database(db)
     w = csv.writer(stream)
     w.writerow(
-        ["flight", "relative_ms", "channel", "source", "ms", "flags", "via", "wire_seq", "v1", "v2", "v3", "v4", "v5", "v6", "v7"]
+        [
+            "flight",
+            "relative_ms",
+            "channel",
+            "source",
+            "ms",
+            "flags",
+            "via",
+            "wire_seq",
+            "v1",
+            "v2",
+            "v3",
+            "v4",
+            "v5",
+            "v6",
+            "v7",
+        ]
     )
     for fid, rel, k, s, t, q, how, seq, values in timeline(records):
         w.writerow(
@@ -230,3 +251,131 @@ class Feedback:
                 struct.pack("<H", speed),
             )
         )
+
+
+def batch_key(f):
+    """Match a received E4 observation even after the radio renumbers its frame."""
+    return (
+        f.uptime_ms,
+        f.payload[0],
+        f.payload[1],
+        crc_hqx(f.payload + bytes([f.flags]), 65535),
+    )
+
+
+def inventory(f):
+    if f.flags != 1 or not f.payload:
+        raise ValueError("invalid inventory")
+    n = f.payload[0]
+    if not 1 <= n <= 20 or len(f.payload) != 9 + 6 * n:
+        raise ValueError("inventory length")
+    page, start = struct.unpack_from("<II", f.payload, 1)
+    keys = []
+    for dt, k, s, crc in struct.iter_unpack("<HBBH", f.payload[9:]):
+        if k not in ss.SCHEMA or dt > 24000:
+            raise ValueError("inventory field")
+        keys.append(((start + dt) & MASK, k, s, crc))
+    return page, keys
+
+
+class SelectiveFeedback:
+    """Retain recent observations and two-way state separately for each flight."""
+
+    def __init__(self):
+        self.seq = 0
+        self.pages = {}
+        self.seen = {}
+        self.index = {}
+        self.stats = Counter()
+
+    def _content(self, f):
+        if f.kind == INVENTORY:
+            page, keys = inventory(f)
+            key = f.flight_id, page
+            if key in self.pages and self.pages[key][0] != keys:
+                raise ValueError("inconsistent inventory")
+            self.pages[key] = (keys, None, None, None)
+            self.stats["inventories"] += 1
+            if len(self.pages) > 16:
+                del self.pages[next(iter(self.pages))]
+            return
+        original, _ = unwrap(f)
+        if original.kind == ss.TYPE:
+            ss.unpack(original.payload, original.uptime_ms)
+            self.seen[(f.flight_id, batch_key(original))] = True
+            if len(self.seen) > 32768:
+                del self.seen[next(iter(self.seen))]
+
+    def observe(self, f):
+        key = f.flight_id, f.sequence
+        if key in self.index:
+            return
+        self.index[key] = f
+        try:
+            if f.kind != PARITY:
+                self._content(f)
+            # Also try a parity frame that arrived before the last data member.
+            for i in [0] if f.kind == PARITY else range(1, 7):
+                parity = self.index.get((f.flight_id, (f.sequence + i) & MASK))
+                if parity and parity.kind == PARITY:
+                    fixed = repair(parity, self.index)
+                    if fixed:
+                        self.index[(fixed.flight_id, fixed.sequence)] = fixed
+                        self._content(fixed)
+                        self.stats["fec"] += 1
+        except ValueError:
+            self.stats["malformed"] += 1
+        while len(self.index) > 128:
+            del self.index[next(iter(self.index))]
+
+    def status(self):
+        missing = sum(
+            (flight, key) not in self.seen
+            for (flight, _), (keys, *_) in self.pages.items()
+            for key in keys
+        )
+        return {
+            "pages": len(self.pages),
+            "missing": missing,
+            "reports": self.stats["reports"],
+            "fec": self.stats["fec"],
+            "expired": self.stats["expired"],
+        }
+
+    def reports(self, now):
+        result = []
+        for (flight, page), (keys, last, prior, start) in list(self.pages.items()):
+            mask = sum(
+                1 << i for i, key in enumerate(keys) if (flight, key) not in self.seen
+            )
+            if last is not None:
+                if now - last > 8 or now - start > 180:
+                    self.stats["expired"] += 1
+                    del self.pages[flight, page]
+                    continue
+                if mask and now - last < (1.5 if mask != prior else 2):
+                    continue
+            self.seq = (self.seq + 1) & MASK
+            self.stats["reports"] += 1
+            result.append(
+                wire(
+                    Frame(
+                        SELECT,
+                        1,
+                        flight,
+                        self.seq,
+                        int(now * 1000) & MASK,
+                        struct.pack("<II", page, mask),
+                    )
+                )
+            )
+            if mask:
+                self.pages[flight, page] = (
+                    keys,
+                    now,
+                    mask,
+                    now if start is None else start,
+                )
+            else:
+                del self.pages[flight, page]
+        return result

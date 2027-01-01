@@ -6,7 +6,11 @@ File file;
 RawLog<File> raw(file,1);
 File journal;
 // Set true only with station feedback enabled on a duplex link.
-const bool duplex=false;
+#ifndef SATELINK_ARQ
+#define SATELINK_ARQ 0
+#endif
+const bool selectiveRepeat=SATELINK_ARQ;
+const bool duplex=selectiveRepeat; // set true independently for E7-only feedback
 RecoveryLink<File> linkOut(journal,1,384,2048,duplex);
 FlightState state;
 uint32_t batchSeq=0, synced=0;
@@ -20,6 +24,7 @@ void haltLog(){
   for(;;){}
 }
 void setup(){
+  linkOut.selective=duplex && selectiveRepeat;
   pinMode(LED_BUILTIN,OUTPUT);
   Serial1.begin(115200);
   if(!SD.begin(10) || SD.exists("RAW.BIN") || SD.exists("EVENT.BIN")) haltLog();
@@ -36,7 +41,7 @@ void loop(){
   uint32_t t=millis();
   int32_t cm=1500L+(t<60000UL ? t/2 : t<120000UL ? (120000UL-t)/2 : 0);
   state.observe(cm,t);
-  if(duplex) while(Serial1.available()) linkOut.estimate.feed(Serial1.read(),t,1);
+  if(duplex) while(Serial1.available()) linkOut.feedback(Serial1.read(),t);
   linkOut.tick(t,state);
   if(!linkOut.good()) digitalWrite(LED_BUILTIN,HIGH);
   capture(gps,32,t,GPS{1800000000UL+t/1000,230000000,1200000000,cm,1,12,86});

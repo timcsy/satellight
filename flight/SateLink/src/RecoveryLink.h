@@ -1,5 +1,6 @@
 #pragma once
 #include "Downlink.h"
+#include "SelectiveRepeat.h"
 
 namespace SateLink {
 namespace recovery {
@@ -97,6 +98,80 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
     }
     cursor_=0;
   }
+  bool readSlot(uint32_t at) {
+    if(at>=records_ || !store_.seek(at*128UL) || store_.read(historical_,128)!=128 ||
+        !store_.seek(records_*128UL)) {bad_=true;return false;}
+    uint32_t n=recovery::get(historical_+17,2)+21;
+    if(n>128 || !recovery::valid(historical_,n)) {bad_=true;return false;}
+    historyLen_=n;
+    return true;
+  }
+  // Read one SD slot per tick. Keep only descriptors and offsets in RAM.
+  void inventory(){
+    if(!count_ || bad_ || !estimate.online) return;
+    Window &w=windows_[0];
+    if(now_-w.start<25000UL) return;
+    auto *page=arq.building();
+    if(!page) return;
+    if(cursor_<w.first) cursor_=w.first;
+    bool done=cursor_>=records_;
+    if(!done){
+      if(!readSlot(cursor_++)) return;
+      uint32_t t=recovery::get(historical_+13);
+      done=t-w.end<0x80000000UL && t!=w.end;
+      if(t-w.start<=w.end-w.start){
+        using namespace SatellightText::detail;
+        if(!page->count){
+          page->id=++arq.next;
+          put(page->description,page->id,4);
+          put(page->description+4,w.start,4);
+        }
+        uint8_t *d=page->description+8+6*page->count;
+        put(d,t-w.start,2);d[2]=historical_[19];d[3]=historical_[20];
+        uint16_t crc=65535;
+        for(uint8_t i=19;i<historyLen_-2;++i)
+          crc=crcBits(crc^(uint16_t(historical_[i])<<8));
+        put(d+4,crcBits(crc^(uint16_t(historical_[4])<<8)),2);
+        page->lengths[page->count]=historyLen_;
+        page->slot[page->count++]=cursor_-1;
+      }
+    }
+    if(page->count==20 || (done && page->count)) page->ready=true;
+    if(done){
+      --count_;memmove(windows_,windows_+1,count_*sizeof(Window));cursor_=0;
+    }
+  }
+  // Return -1 if no ARQ work is due, 0 if waiting for credit, 1 if sent.
+  template<class Port> int service(Port &radio,uint16_t room){
+    for(uint8_t j=0;j<2;++j){
+      uint8_t index=(arq.which+j)%2;
+      auto &p=arq.pages[index];
+      if(p.announce(now_)){
+        if(p.probes>=12){++arq.abandoned;p=SelectiveRepeat::Page{};continue;}
+        uint8_t n=8+p.count*6;
+        if(room<n+22)return 0;
+        ++p.probes;p.activity=now_;arq.which=1-index;turn_=0;
+        return extra(radio,0xe8,p.count,p.description,n);
+      }
+      for(uint8_t offset=0;offset<p.count;++offset){
+        uint8_t i=(offset+p.cursor)%p.count;
+        if(!p.needed(i,now_))continue;
+        if(room<p.lengths[i])return 0;
+        if(!readSlot(p.slot[i]))return 0;
+        if(room<historyLen_)return 0;
+        if(p.sentAt[i])++arq.retries;
+        p.sentAt[i]=now_+1;
+        p.pending&=~(1UL<<i);
+        p.cursor=(i+1)%p.count;
+        arq.which=1-index;turn_=0;
+        // EA carries the original E4 payload, flags and sample time directly.
+        // Only a station that requested this slot will receive the compact form.
+        historical_[3]=0xea;
+        return emit(radio,historical_,historyLen_);
+      }
+    }
+    return -1;
+  }
   void load(){
     if(!count_ || loaded_ || bad_ || !estimate.online) return;
     Window &w=windows_[0];
@@ -105,11 +180,8 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
     if(cursor_>=records_){
       advance();return;
     }
-    if(!store_.seek(cursor_*128UL) || store_.read(historical_,128)!=128 ||
-        !store_.seek(records_*128UL)) {bad_=true;return;}
-    ++cursor_;
-    uint32_t n=recovery::get(historical_+17,2)+21;
-    if(n>128 || !recovery::valid(historical_,n)) {bad_=true;return;}
+    if(!readSlot(cursor_++)) return;
+    uint8_t n=historyLen_;
     uint32_t stamp=recovery::get(historical_+13);
     if(stamp-w.start<=w.end-w.start){
       if(second_ && historical_[19]!=4 && historical_[19]!=5) return;
@@ -153,6 +225,30 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
   };
  public:
   RateEstimate estimate;
+  SelectiveRepeat arq;
+  bool selective=false;
+  // Accept interleaved E7 rate reports and E9 missing bitmaps.
+  bool feedback(uint8_t byte,uint32_t now){
+    if(!selective)return estimate.feed(byte,now,flight_);
+    uint8_t *b=arq.buf;
+    b[arq.used++]=byte;
+    while(arq.used){
+      if(b[0]=='S' && (arq.used<2 || b[1]=='L')){
+        if(arq.used<4)return false;
+        uint8_t n=b[3]==0xe9 ? 29 : b[3]==0xe7 ? 23 : 0;
+        if(n && arq.used<n)return false;
+        if(n && recovery::valid(b,n) && b[4]==1 && recovery::get(b+5)==flight_){
+          arq.used=0;
+          if(n==29)return arq.accept(recovery::get(b+19),recovery::get(b+9),recovery::get(b+23),now);
+          bool ok=false;
+          for(uint8_t i=0;i<23;++i)ok=estimate.feed(b[i],now,flight_);
+          return ok;
+        }
+      }
+      --arq.used;memmove(b,b+1,arq.used);
+    }
+    return false;
+  }
   bool fec=true,redundancy=true,replay=true,repeatMotion=true;
   uint32_t errors=0,skippedEvents=0;
   RecoveryLink(File &store,uint32_t flight,uint16_t start=384,uint16_t limit=2048,bool automatic=false)
@@ -173,7 +269,7 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
       mark(state.since);lastEvent_=state.since;triggered_=true;
     }
     live_.tick(now,state);
-    if(replay)load();
+    if(replay){if(selective)inventory();else load();}
   }
   size_t write(const uint8_t *p,size_t n){
     if(n<21 || n>128 || recovery::get(p+5)!=flight_)return 0;
@@ -192,6 +288,10 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
       bool ok=extra(radio,0xe6,group_,parity_,longest_);
       memset(parity_,0,sizeof parity_);group_=longest_=0;
       return ok;
+    }
+    if(selective && replay && !bad_ && estimate.online && (turn_>=3 || !live_.pending())){
+      int status=service(radio,room);
+      if(status>=0)return status==1;
     }
     bool back=loaded_ && replay && estimate.online;
     bool spare=copyLen_ && redundancy && estimate.online && now_-copyAt_>=350;

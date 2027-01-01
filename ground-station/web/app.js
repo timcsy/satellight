@@ -344,7 +344,13 @@ function update() {
       .map(([k, l]) => tile(l, stats[k] || 0, "", !!stats[k]))
       .join("") +
     tile("目前任務 · RX 積壓峰值", s.peak, "B") +
-    tile("目前任務 · 模擬 TX", s.tx, "筆");
+    tile("目前任務 · 模擬 TX", s.tx, "筆") +
+    (s.arq && !session
+      ? tile("ARQ 等待補傳", s.arq.missing, "批") +
+        tile("ARQ 待確認清單", s.arq.pages, "頁") +
+        tile("ARQ 回報", s.arq.reports, "次") +
+        tile("ARQ 過期清單", s.arq.expired, "頁", !!s.arq.expired)
+      : "");
   $("counts").innerHTML =
     ((session ? data.config : cfg)?.counters || [])
       .map(
@@ -1060,7 +1066,7 @@ function drawHistory() {
   for (const [t,y,how,ok] of points) {
     if (!ok) continue;
     ctx.fillStyle = how.startsWith("fec") ? "#ffe36b" :
-      how === "replay" ? "#ff944d" : how === "redundant" ? "#c7a1ff" : "#44d5cb";
+      (how === "replay" || how === "arq") ? "#ff944d" : how === "redundant" ? "#c7a1ff" : "#44d5cb";
     ctx.fillRect(3+(width-10)*(t-a)/(b-a || 1), 146-(y-(lo+hi)/2)*270/(hi-lo || 1),5,5);
   }
 }

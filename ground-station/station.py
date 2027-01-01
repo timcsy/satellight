@@ -144,6 +144,12 @@ class Run:
         self.cap = Capture(path, cfg)
         self.rx = Receiver(self.cap)
         self.feedback = recovery.Feedback()
+        self.selective = (
+            recovery.SelectiveFeedback()
+            if mode == "serial" and os.getenv("SATELINK_ARQ") == "1"
+            and os.getenv("SATELINK_FEEDBACK") == "1"
+            else None
+        )
         self.dec = Decoder(mode == "sim")
         self.db = sqlite3.connect(path / "events.db", check_same_thread=False)
         self.db.executescript("""CREATE TABLE samples(id INTEGER PRIMARY KEY,t REAL,s TEXT);
@@ -194,6 +200,8 @@ class Run:
         d = self.dec
         for f in frames:
             self.feedback.observe(f)
+            if self.selective:
+                self.selective.observe(f)
             self.db.execute(
                 "insert into frames values(?,?,?,?,?,?,?)",
                 (now, f.flight_id, f.sequence, f.uptime_ms, f.kind, f.flags, f.payload),
@@ -426,7 +434,10 @@ class Station:
                 self.peak = max(waiting, self.peak)
                 data = self.port.read(min(waiting or 1, 65536))
                 if os.getenv("SATELINK_FEEDBACK") == "1":
-                    message = self.run.feedback.report(time.monotonic())
+                    clock = time.monotonic()
+                    message = self.run.feedback.report(clock) or b""
+                    if self.run.selective:
+                        message += b"".join(self.run.selective.reports(clock))
                     if message and self.port.device.write(message) != len(message):
                         raise OSError("回報短寫")
             except (OSError, serial.SerialException) as e:
@@ -472,6 +483,7 @@ class Station:
                 commands=r.commands if r else {},
                 last_rx=r.last_rx if r else None,
                 quality=r.previous if r else {},
+                arq=r.selective.status() if r and r.selective else None,
                 count=r.num if r else 0,
                 mode=self.mode,
                 error=self.error,
