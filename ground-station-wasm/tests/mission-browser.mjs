@@ -42,6 +42,21 @@ try {
   console.log("Workshop", tasks.length, "lesson OK");
   await open("index");
   await wait("init && v.Tin===26.75 && v.fix");
+  assert.equal(await p.locator("#summary .tile").count(), 3);
+  assert.equal(await p.isVisible("#playback"), false);
+  assert.equal(await p.isVisible("#att"), false);
+  await p.click("#attPanel summary");
+  assert(await p.isVisible("#att"));
+  await p.click("#trend summary");
+  await wait('document.getElementById("chart").width > 300');
+  await p.click("#trend summary");
+  await click("review");
+  await wait('session && !playing && !$("playback").hidden');
+  await click("live");
+  await wait('!session && $("playback").hidden');
+  await click("status");
+  assert(await p.isVisible("#packetStats"));
+  await click("navflight");
   if (process.env.SATELLIGHT_MAP) {
     assert.equal(await p.evaluate("Object.keys(info.maps).length"), 9);
     for (const region of ["NCKU", "Tainan"]) {
@@ -58,6 +73,7 @@ try {
     "document.getElementById('sat').style.transform.includes('rotate3d')",
   );
   await click("navpower");
+  await p.click("#fields summary");
   await p.click("#field button");
   await wait('v["custom.0"]===14200');
   await fill('field [name="sensor"]', "2");
@@ -89,10 +105,12 @@ try {
   await wait('s.mode==="fault"');
   await click("recover");
   await wait('s.mode==="sim" && v.fix');
+  await p.click("#commands summary");
   await select("cmd", "28V_ON");
   await click("dry");
   await wait('s.commands["28V"]');
   await click("navarchive");
+  await p.click("#brPanel summary");
   const br = await download("#brDownload");
   execFileSync("unzip", ["-tq", br]);
   console.log("Pages, scenarios, commands, ZIP OK");
@@ -101,10 +119,14 @@ try {
   await wait('session.endsWith("binary")');
   const key = await p.evaluate("session");
   await click("navarchive");
+  await p.click("#timelinePanel summary");
   await click("mergeHistory");
   await wait("historyGroups.size>0");
   assert.match(await text("outlineNote"), /Burst/);
-  for (const link of await p.locator("#downloads a").all()) {
+  assert.equal(await p.locator("#downloads a").count(), 2);
+  await p.click("#exports summary");
+  assert(await p.isVisible("#extraDownloads a"));
+  for (const link of await p.locator("#downloads a, #extraDownloads a").all()) {
     await p.waitForTimeout(250);
     const item = p.waitForEvent("download");
     await link.click();

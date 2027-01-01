@@ -17,12 +17,12 @@ function options(id, obj) {
 }
 const pairs = (a) => Object.fromEntries(a.map((x) => [x, x]));
 const pages = {
-  flight: "飛行總覽",
-  science: "科學實驗",
-  power: "電力與監控",
-  link: "鏈路診斷",
-  archive: "任務檔案",
-  settings: "接收設定",
+  flight: "飛行",
+  science: "科學",
+  power: "電力",
+  link: "診斷",
+  archive: "檔案",
+  settings: "接收",
 };
 let page = "flight",
   info = {},
@@ -40,6 +40,8 @@ let page = "flight",
   toastTimer;
 function show(id) {
   page = id;
+  $("nav").querySelector("[aria-current]")?.removeAttribute("aria-current");
+  $("nav" + id).setAttribute("aria-current", "page");
   for (let k in pages) {
     $(k).hidden = k !== id;
     $("nav" + k).classList.toggle("on", id === k);
@@ -54,6 +56,14 @@ for (let [k, label] of Object.entries(pages)) {
   b.onclick = () => show(k);
   $("nav").append(b);
 }
+$("status").onclick = () => show("link");
+$("trend").ontoggle = () => draw();
+$("review").onclick = () => {
+  session = data.session;
+  end = data.count;
+  playing = false;
+  poll();
+};
 function toast(msg) {
   $("toast").hidden = false;
   $("toast").textContent = msg;
@@ -161,7 +171,7 @@ function update() {
             : data.session
               ? "串口資料"
               : "待機");
-  $("health").textContent =
+  const recording =
     (s.mode === "idle"
       ? "未錄製"
       : s.mode === "fault"
@@ -172,7 +182,10 @@ function update() {
             : "模擬錄製中"
           : s.connected
             ? "串口錄製中"
-            : "串口重連") +
+            : "串口重連");
+  $("status").textContent = recording;
+  $("status").classList.toggle("warn", s.mode === "fault" || !!s.disconnected);
+  $("health").textContent = recording +
     "　" +
     s.count +
     " 筆　" +
@@ -210,6 +223,8 @@ function update() {
   let nofix = !v.fix || stale("fix"),
     warn = [
       s.error,
+      s.disconnected ? "斷線自 " + clock(s.disconnected) : "",
+      s.quality?.gap || s.quality?.crc ? "錄製缺口 " + (s.quality.gap || 0) + " · CRC " + (s.quality.crc || 0) : "",
       s.full ? "接收緩衝曾滿 " + s.full + " 次，請核對序號" : "",
       s.backlog >= s.threshold ? "串口積壓 " + s.backlog + " B" : "",
       r.t && (!r.rx || r.rx_age > 4.5) ? "收訊中斷" : "",
@@ -221,7 +236,11 @@ function update() {
   $("notice").hidden = !warn.length;
   $("notice").textContent = warn.join("　·　");
   $("stamp").textContent =
-    "接收 " + clock(r.rx) + "　任務 " + (data.session || "—");
+    (replay ? "回放 " : "接收 ") + clock(r.rx);
+  $("stamp").title = data.session || "";
+  $("playback").hidden = !replay;
+  $("review").hidden = replay;
+  $("review").disabled = !data.count;
   $("summary").innerHTML =
     tile(
       "海拔高度 · MSL",
@@ -232,7 +251,8 @@ function update() {
     metric("電池電壓", "Vbatt", "V") +
     (isLegacy() ? metric("內部溫度","Tin","°C") : textMode
       ? metric($("brTemp").selectedOptions[0].textContent, tempKeys[textTemp()-18], "°C")
-      : metric("外部溫度", "Tout", "°C")) +
+      : metric("外部溫度", "Tout", "°C"));
+  $("packetStats").innerHTML =
     tile(
       data.session?.endsWith("legacy") ? "已讀文字行" : "已驗證封包",
       r.total || 0,
@@ -418,6 +438,9 @@ function update() {
           )
           .join("")
       : "";
+    const links = [...$("downloads").querySelectorAll("a")];
+    $("extraDownloads").replaceChildren(...links.slice(2));
+    $("exports").hidden = links.length <= 2;
   }
   $("time").max = data.count || 1;
   $("time").value = r.id || 1;
@@ -641,7 +664,7 @@ function map() {
 }
 function draw() {
   if (page === "flight") map();
-  if ($("trend").hidden || frozen) return;
+  if ($("trend").hidden || !$("trend").open || frozen) return;
   let [ctx, w, h] = canvas("chart"),
     k = $("channel").value,
     a = rows

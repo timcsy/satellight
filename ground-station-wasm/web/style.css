@@ -394,3 +394,58 @@ form {
 #textNotice {
   margin: 6px 0 16px;
 }
+
+/* Keep the flight view focused on the current position and measurements. */
+[hidden] { display: none !important; }
+header { padding-block: 8px; }
+nav { flex: 1; padding: 0 2vw; border: 0; }
+#status { background: none; border: 0; padding-inline: 0; }
+#status:not(.warn) { color: var(--accent); }
+#status::before { content: "●"; margin-right: 7px; font-size: 10px; }
+#tools { justify-content: flex-end; margin-bottom: 14px; }
+#stamp { margin-right: auto; font-size: 14px; }
+#summary {
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 0;
+  background: var(--card);
+  border-radius: 12px;
+  padding: 14px 0;
+}
+#summary .tile {
+  padding: 0 2vw;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+#summary .tile + .tile { border-left: 1px solid var(--line); }
+#summary .tile:first-child b:not(.warn) { color: var(--accent); }
+.panel {
+  background: var(--card);
+  border-radius: 12px;
+  margin-bottom: 14px;
+  padding: 14px 17px;
+}
+summary { cursor: pointer; color: var(--dim); font-weight: 600; }
+summary:hover, details[open] > summary { color: var(--accent); }
+details[open] > summary { margin-bottom: 14px; }
+#exports { margin-top: 16px; }
+#downloads a:first-child { color: var(--accent); }
+#location { overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  nav { order: 4; flex: 0 0 100%; justify-content: space-between; padding: 0; gap: 4px; }
+  nav button { padding: 7px 3px; }
+  header { padding-bottom: 0; }
+  header strong { margin-right: auto; font-size: 17px; gap: 4px; }
+  header strong svg { width: 26px; }
+  #mode, #status { font-size: 12px; }
+}
+@media (max-width: 520px) {
+  #tools { gap: 6px; }
+  #stamp { font-size: 12px; }
+  #viewSwitch button, #review { padding: 5px 7px; font-size: 13px; }
+  #summary .tile b { font-size: 18px; }
+  #summary small { font-size: 11px; }
+  .mapbox .row:first-child { gap: 5px; }
+  .mapbox .row:first-child :is(select,button) { padding: 6px; font-size: 13px; }
+  .mapbox h2 { font-size: 14px; }
+}

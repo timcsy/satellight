@@ -186,7 +186,7 @@ async function endpoint(path, options = {}) {
     return reply({ error: e.message }, 400);
   }
 }
-document.getElementById("downloads").onclick = async (e) => {
+document.getElementById("fileActions").onclick = async (e) => {
   const a = e.target.closest("a");
   if (!a) return;
   e.preventDefault();

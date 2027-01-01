@@ -19,16 +19,20 @@
           transform="rotate(-36 20 20)"
         /></svg
       >Satellight</strong
-    ><span id="mode"></span>
+    ><nav id="nav" aria-label="主選單"></nav>
+    <span id="mode"></span>
+    <button id="status" aria-label="查看接收狀態與鏈路診斷"></button>
+  </header>
+  <aside id="notice" hidden></aside>
+  <main>
+    <div class="row" id="tools">
+      <small id="stamp"></small>
+      <button id="review">回看</button>
     <div id="viewSwitch" role="group" aria-label="顯示格式">
       <button id="binaryView" aria-pressed="true">二進位</button>
       <button id="textView" aria-pressed="false">轉換文字</button>
     </div>
-    <div id="health"></div>
-  </header>
-  <nav id="nav"></nav>
-  <aside id="notice" hidden></aside>
-  <main>
+    </div>
     <div id="textOptions" hidden>
       <div class="row">
         <strong>BalloonReceiver</strong>
@@ -39,11 +43,7 @@
       </div>
       <p id="textNotice"></p>
     </div>
-    <section id="flight">
-      <div class="row">
-        <h1>飛行總覽</h1>
-        <small id="stamp"></small>
-      </div>
+    <section id="flight" aria-label="飛行總覽">
       <div class="tiles" id="summary"></div>
       <div class="split">
         <article class="mapbox">
@@ -72,13 +72,13 @@
             <small id="textOffset"></small>
             <pre id="textLines"></pre>
           </div>
-          <div id="attPanel">
-          <h2>酬載姿態</h2>
+          <details id="attPanel">
+          <summary>酬載姿態</summary>
           <div class="attitude">
             <div id="sat"><i></i><i></i><i></i></div>
           </div>
           <div id="att"></div>
-          </div>
+          </details>
         </article>
       </div>
     </section>
@@ -92,8 +92,8 @@
       <h1>供電與自訂監控</h1>
       <div class="tiles" id="rails"></div>
       <div id="custom"></div>
-      <article>
-        <h2>自訂欄位</h2>
+      <details class="panel" id="fields">
+        <summary>設定自訂欄位</summary>
         <p>
           從二進位 payload 讀取，位移從 0 起算，小端序。感測器 ID 為 −1
           時讀整包。光感、IMU 和電力指定 ID 時，位移從該筆紀錄的 ID
@@ -101,10 +101,12 @@
         </p>
         <form id="field" class="row"></form>
         <div id="fieldList"></div>
-      </article>
+      </details>
     </section>
     <section id="link" hidden>
       <h1>鏈路診斷</h1>
+      <p id="health"></p>
+      <div id="packetStats" class="tiles"></div>
       <div class="tiles" id="quality"></div>
       <article>
         <h2>指定類型計數</h2>
@@ -131,7 +133,7 @@
     </section>
     <section id="archive" hidden>
       <h1>任務檔案</h1>
-      <article>
+      <article id="fileActions">
         <div class="row">
           <select id="sessions"></select
           ><button id="load">載入回放</button
@@ -139,10 +141,13 @@
         </div>
         <button id="segments">下載接收分段 ZIP</button> <button id="removeRun">刪除所選舊紀錄</button><p id="sessionName"></p>
         <div id="downloads" class="row"></div>
+        <details id="exports"><summary>其他匯出格式與分析資料</summary>
+          <div id="extraDownloads" class="row"></div>
+        </details>
       </article>
-      <article>
+      <details class="panel" id="timelinePanel">
+        <summary>事件資料拼接與時間軸</summary>
         <div class="row">
-          <h2>事件資料時間軸</h2>
           <button id="mergeHistory">重新拼接</button>
           <select id="historyChannel" aria-label="時間軸感測器" hidden></select>
         </div>
@@ -152,9 +157,9 @@
           <canvas id="historyChart" aria-label="依採樣時間排列的原始讀值"></canvas>
           <small>藍綠 · 即時　黃 · FEC　紫 · 重要副本　橙 · SD 補傳　空白 · 無有效讀值</small>
         </div>
-      </article>
-      <article>
-        <h2>BalloonReceiver 文字回放包</h2>
+      </details>
+      <details class="panel" id="brPanel">
+        <summary>匯出 BalloonReceiver 文字回放包</summary>
         <p>
           從上方正在檢視的整場任務產生低頻文字。保留 RX、BR
           分段、GPGGA、回放時間索引和來源說明。模擬資料會明確標記。
@@ -184,7 +189,7 @@
           檔回放。無效定位與不完整的七路電壓會略過。已匯入的舊文字請直接下載 RX
           原始檔。
         </p>
-      </article>
+      </details>
       <article>
         <h2>離線匯入</h2><label>原任務資料夾 · 依接收索引回放 <input type="file" id="folder" webkitdirectory multiple></label><p>選擇含 rx.bin 與 index.csv 的資料夾，或解壓後的接收分段包。只讀取紀錄與校正，不載入資料庫。</p>
         <p>
@@ -226,8 +231,8 @@
         </div>
         <p>切換來源會結束本次錄製。預設僅接收，斷線後每兩秒重試。瀏覽器資料可能遭清除，請另外保存原始檔。</p><label><input type="checkbox" id="duplex">下次連線允許傳送 E7 速率與 E9 缺包回報（僅相容飛行端）</label><p></p>
       </article>
-      <article>
-        <h2>任務設定</h2>
+      <details class="panel" id="configPanel">
+        <summary>分檔、參考點與 ADC 校正</summary>
         <div class="row">
           <label>分檔大小 B<input id="limit" type="number" /></label
           ><label>分檔秒數<input id="seconds" type="number" /></label>
@@ -239,9 +244,9 @@
         <div id="calibration"></div>
         <button id="save">儲存設定</button
         ><small> 分檔及串口設定於新任務生效</small>
-      </article>
-      <article>
-        <h2>地面指令演練 · 永不發射</h2>
+      </details>
+      <details class="panel" id="commands">
+        <summary>地面指令演練 · 永不發射</summary>
         <div class="row">
           <span id="cmdState"></span
           ><select id="cmd"></select
@@ -251,11 +256,11 @@
           </button>
         </div>
         <p>純文字每行一個指令代號。僅在模擬任務記錄，不連接硬體。</p>
-      </article>
+      </details>
     </section>
-    <article id="trend">
+    <details id="trend" class="panel">
+      <summary>數據趨勢</summary>
       <div class="row">
-        <h2>數據趨勢</h2>
         <button id="freeze">暫停圖表</button
         ><select id="channel"></select
         ><select id="window">
@@ -265,12 +270,12 @@
         ><small>筆</small><output id="range"></output>
       </div>
       <canvas id="chart"></canvas>
-    </article>
+    </details>
   </main>
-  <footer>
+  <footer id="playback" hidden>
     <button id="play">▶ 回放</button
     ><select id="rate"></select
-    ><input type="range" id="time" min="1" max="1" value="1" /><small
+    ><input type="range" id="time" aria-label="回放位置" min="1" max="1" value="1" /><small
       id="cursor"
     ></small
     ><button id="live">回到即時</button>
