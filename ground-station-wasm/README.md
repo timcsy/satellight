@@ -33,8 +33,8 @@
 
 ## 邊界和建置
 
-依賴單向由 satellight/ground-station-wasm 指向同層儲存庫 SateLink/station。通用層提供 wire、Stream、Feedback、
-FEC、資料去重與重建、IndexedDB 交易。任務層規定欄位含義、校正、BR 文字轉出、
+依賴單向由 satellight/ground-station-wasm 指向同層儲存庫 SateLink/station。通用層提供文字訊息轉換、wire、Stream、Feedback、
+FEC、資料去重與重建、IndexedDB 交易。任務層規定欄位含義、校正、BR 檔名與 ZIP、
 教學情境與操作介面。Rust 任務 crate 使用鎖定版 serde_json。新任務可以直接引用
 satelink Rust crate 或 client.mjs 與 satelink.wasm，不需依賴本模組。
 

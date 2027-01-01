@@ -5,7 +5,7 @@ use satelink::{
 };
 use serde_json::{json, Value};
 use std::cell::RefCell;
-mod balloon;
+use satelink::messages;
 mod simulator;
 
 fn hex(bytes: &[u8]) -> String {
@@ -69,12 +69,12 @@ impl Mission {
                 Value::Array(rows)
             }
             7 => return simulator::tick(t, data),
-            8 => balloon::render(data).unwrap_or_else(|e| json!({"error":e})),
+            8 => messages::render(data).unwrap_or_else(|e| json!({"error":e})),
             9 if data.len() >= 2 && data.len() <= 4077 => {
                 return wire(data[0], data[1], 1, t, t.wrapping_mul(1000), &data[2..])
             }
             10 => json!(satelink::parse(data).map(|f| frame(&f))),
-            11 => balloon::preview(data).unwrap_or_else(|e| json!({"error":e})),
+            11 => messages::preview(data).unwrap_or_else(|e| json!({"error":e})),
             _ => json!(null),
         };
         serde_json::to_vec(&answer).unwrap()
@@ -120,22 +120,22 @@ mod checks {
                 &[18, 255, 255],
             ));
         }
-        let r = balloon::render(&bytes).unwrap();
+        let r = messages::render(&bytes).unwrap();
         assert_eq!(r["parts"].as_array().unwrap().len(), 2);
         assert_eq!(r["raw"], "$Temp,-0.01\r\n$Temp,-0.01\r\n");
         assert_eq!(r["skipped"], 1);
         bytes.extend(wire(35, 1, 2, 1, 0, &[18, 1, 0]));
-        assert!(balloon::render(&bytes).is_err())
+        assert!(messages::render(&bytes).is_err())
     }
     #[test]
     fn calibration_is_explicit() {
         let b = simulator::tick(1, b"normal");
         let mut s = b"{\"interval\":1,\"temp\":18}\n".to_vec();
         s.extend(&b);
-        assert_eq!(balloon::render(&s).unwrap()["counts"][1], 0);
+        assert_eq!(messages::render(&s).unwrap()["counts"][1], 0);
         let c = serde_json::json!({"interval":1,"temp":18,"calibration":vec![[0.0025,0.0];7]});
         let mut s = format!("{c}\n").into_bytes();
         s.extend(b);
-        assert_eq!(balloon::render(&s).unwrap()["counts"][1], 1)
+        assert_eq!(messages::render(&s).unwrap()["counts"][1], 1)
     }
 }
