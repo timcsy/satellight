@@ -1,0 +1,48 @@
+name: Satellight application integration
+on:
+  workflow_dispatch:
+    inputs:
+      core_repository:
+        description: Public SateLink repository (owner/repo)
+        required: true
+        type: string
+      core_ref:
+        description: SateLink commit SHA
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: satellight
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.core_repository }}
+          ref: ${{ inputs.core_ref }}
+          path: SateLink
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: arduino/setup-arduino-cli@v2
+      - run: rustup target add wasm32-unknown-unknown
+      - run: SateLink/tools/build.sh
+      - working-directory: satellight/ground-station-wasm
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          tools/mission.sh
+          node tests/boundary.mjs
+          node tests/reference.mjs
+          node tests/mission.mjs
+          node tests/mission-browser.mjs
+          node tests/duplex.mjs
+          (cd history/releases && sha256sum -c SHA256SUMS)
+          arduino-cli core update-index
+          arduino-cli core install arduino:avr
+          tools/boards.sh

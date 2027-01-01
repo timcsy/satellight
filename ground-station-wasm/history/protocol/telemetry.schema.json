@@ -1,0 +1,222 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://satellight.invalid/schema/telemetry-v0.1-draft.json",
+  "title": "Satellight canonical telemetry event",
+  "description": "Hardware-independent decoded event schema. Draft only; this does not define the compact binary RF or SD encoding.",
+  "oneOf": [
+    { "$ref": "#/$defs/gnssEvent" },
+    { "$ref": "#/$defs/lightEvent" },
+    { "$ref": "#/$defs/humidityEvent" },
+    { "$ref": "#/$defs/pressureEvent" },
+    { "$ref": "#/$defs/temperatureEvent" },
+    { "$ref": "#/$defs/attitudeEvent" },
+    { "$ref": "#/$defs/powerEvent" },
+    { "$ref": "#/$defs/healthEvent" }
+  ],
+  "$defs": {
+    "common": {
+      "type": "object",
+      "required": ["schema_version", "flight_id", "event_type", "sequence", "sample_time_ms", "quality", "values"],
+      "properties": {
+        "schema_version": { "const": "0.1-draft" },
+        "flight_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "event_type": { "enum": ["gnss", "light", "humidity", "pressure", "temperature", "attitude", "power", "health"] },
+        "sequence": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "sample_time_ms": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "utc_time": { "type": ["string", "null"], "format": "date-time" },
+        "received_time_utc": { "type": ["string", "null"], "format": "date-time", "description": "Added by the ground receiver; omitted from flight-originated data." },
+        "sensor_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "quality": { "enum": ["valid", "partial", "invalid", "stale", "no_fix", "error"] },
+        "error_codes": { "type": "array", "items": { "type": "string", "maxLength": 64 }, "uniqueItems": true },
+        "values": { "type": "object" }
+      }
+    },
+    "gnssEvent": {
+      "allOf": [
+        { "$ref": "#/$defs/common" },
+        {
+          "type": "object",
+          "required": ["event_type", "values"],
+          "properties": {
+            "event_type": { "const": "gnss" },
+            "values": {
+              "type": "object",
+              "required": ["latitude_deg", "longitude_deg", "altitude_m", "fix_quality", "satellites", "hdop", "altitude_datum"],
+              "properties": {
+                "latitude_deg": { "type": ["number", "null"], "minimum": -90, "maximum": 90 },
+                "longitude_deg": { "type": ["number", "null"], "minimum": -180, "maximum": 180 },
+                "altitude_m": { "type": ["number", "null"] },
+                "altitude_datum": { "enum": ["msl", "ellipsoid", "unknown"] },
+                "fix_quality": { "type": "integer", "minimum": 0 },
+                "satellites": { "type": ["integer", "null"], "minimum": 0 },
+                "hdop": { "type": ["number", "null"], "minimum": 0 },
+                "raw_gga": { "type": "string", "maxLength": 200 }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "lightEvent": {
+      "allOf": [
+        { "$ref": "#/$defs/common" },
+        {
+          "type": "object",
+          "required": ["event_type", "sensor_id", "values"],
+          "properties": {
+            "event_type": { "const": "light" },
+            "values": {
+              "type": "object",
+              "required": ["r", "g", "b", "clear"],
+              "properties": {
+                "r": { "type": "integer", "minimum": 0, "maximum": 65535 },
+                "g": { "type": "integer", "minimum": 0, "maximum": 65535 },
+                "b": { "type": "integer", "minimum": 0, "maximum": 65535 },
+                "clear": { "type": "integer", "minimum": 0, "maximum": 65535 },
+                "integration_time_ms": { "type": "number", "exclusiveMinimum": 0 },
+                "gain": { "type": "number", "exclusiveMinimum": 0 },
+                "saturated": { "type": "boolean" }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "humidityEvent": {
+      "allOf": [
+        { "$ref": "#/$defs/common" },
+        {
+          "type": "object",
+          "required": ["event_type", "sensor_id", "values"],
+          "properties": {
+            "event_type": { "const": "humidity" },
+            "values": {
+              "type": "object",
+              "required": ["relative_humidity_pct"],
+              "properties": {
+                "relative_humidity_pct": { "type": "number", "minimum": 0, "maximum": 100 }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "pressureEvent": {
+      "allOf": [
+        { "$ref": "#/$defs/common" },
+        {
+          "type": "object",
+          "required": ["event_type", "sensor_id", "values"],
+          "properties": {
+            "event_type": { "const": "pressure" },
+            "values": {
+              "type": "object",
+              "required": ["pressure_pa"],
+              "properties": {
+                "pressure_pa": { "type": "number", "exclusiveMinimum": 0 },
+                "sensor_temperature_c": { "type": "number" },
+                "raw_d1": { "type": "integer", "minimum": 0, "maximum": 16777215 },
+                "raw_d2": { "type": "integer", "minimum": 0, "maximum": 16777215 }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "temperatureEvent": {
+      "allOf": [
+        { "$ref": "#/$defs/common" },
+        {
+          "type": "object",
+          "required": ["event_type", "sensor_id", "values"],
+          "properties": {
+            "event_type": { "const": "temperature" },
+            "values": {
+              "type": "object",
+              "required": ["temperature_c", "probe_role"],
+              "properties": {
+                "temperature_c": { "type": "number", "minimum": -55, "maximum": 125 },
+                "probe_role": { "enum": ["payload_internal", "external_reference", "heatsink_surface", "other"] }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "attitudeEvent": {
+      "allOf": [
+        { "$ref": "#/$defs/common" },
+        {
+          "type": "object",
+          "required": ["event_type", "values"],
+          "properties": {
+            "event_type": { "const": "attitude" },
+            "values": {
+              "type": "object",
+              "required": ["quaternion_wxyz", "ahrs_mode"],
+              "properties": {
+                "quaternion_wxyz": {
+                  "type": "array",
+                  "prefixItems": [{ "type": "number" }, { "type": "number" }, { "type": "number" }, { "type": "number" }],
+                  "items": false,
+                  "minItems": 4,
+                  "maxItems": 4
+                },
+                "ahrs_mode": { "enum": ["9D", "6D", "NA"] },
+                "accel_g_xyz": { "type": "array", "prefixItems": [{ "type": "number" }, { "type": "number" }, { "type": "number" }], "items": false, "minItems": 3, "maxItems": 3 },
+                "gyro_dps_xyz": { "type": "array", "prefixItems": [{ "type": "number" }, { "type": "number" }, { "type": "number" }], "items": false, "minItems": 3, "maxItems": 3 },
+                "mag_uT_xyz": { "type": "array", "prefixItems": [{ "type": "number" }, { "type": "number" }, { "type": "number" }], "items": false, "minItems": 3, "maxItems": 3 }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "powerEvent": {
+      "allOf": [
+        { "$ref": "#/$defs/common" },
+        {
+          "type": "object",
+          "required": ["event_type", "values"],
+          "properties": {
+            "event_type": { "const": "power" },
+            "values": {
+              "type": "object",
+              "required": ["quantity", "value", "unit"],
+              "properties": {
+                "quantity": { "enum": ["battery_voltage", "battery_current", "solar_panel_voltage", "solar_panel_current", "rail_voltage", "peak_current", "power"] },
+                "value": { "type": "number" },
+                "unit": { "enum": ["V", "mA", "A", "W"] },
+                "measurement_point": { "type": "string", "maxLength": 64 }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "healthEvent": {
+      "allOf": [
+        { "$ref": "#/$defs/common" },
+        {
+          "type": "object",
+          "required": ["event_type", "values"],
+          "properties": {
+            "event_type": { "const": "health" },
+            "values": {
+              "type": "object",
+              "required": ["subsystem", "state"],
+              "properties": {
+                "subsystem": { "enum": ["sensor", "sd", "radio", "flight_computer", "power"] },
+                "state": { "enum": ["ok", "warning", "error"] },
+                "queue_depth_records": { "type": "integer", "minimum": 0 },
+                "dropped_records": { "type": "integer", "minimum": 0 },
+                "error_count": { "type": "integer", "minimum": 0 },
+                "free_bytes": { "type": "integer", "minimum": 0 }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,28 @@
+2e0c984 Add opt-in progressive event delivery, delayed fountain repair and observed coverage replay
+3e730e1 Add layered fountain repair and unequal protection for critical motion and GPS with blackout controls
+dc0633b Interleave sliding fountain windows and evaluate unseen blackout timing on teacher branch
+97e3c9c Add opt-in systematic GF(256) fountain recovery and Mega encoder benchmarks
+29b3352 Adapt simplex redundancy to event pressure and measure repeat traffic against hybrid baseline
+e879f5f Reserve GPS airtime and add adaptive type-I HARQ with automatic simplex event fallback
+7df8929 Add opt-in selective repeat for SD event windows with FEC-aware station feedback and duplex simulations
+e57999b Recover event telemetry from SD with XOR parity, redundant copies, feedback and sample-time reconstruction
+fb7349f Archive raw samples before phase-aware downlink scheduling and verify constrained flight replay
+35a9a15 Add independent E4 GPS, altitude, pressure and inertial streams with lossless per-column packing and replay tests
+9efcc3e Require scientific traceability and add lossless adaptive E3 telemetry with cross-platform verification
+2669946 Optimize SateLink telemetry encoding and rate gating, verify AVR output end to end
+2f1d39b Introduce SateLink Telemetry API with optional debug, rate control and delta batching; retain legacy headers
+995c82d Encode typed classroom print calls directly and expose student sampling and delta policies
+89d5322 Preserve offline workshop exercises and add selectable Arduino telemetry with independent delta batches
+04d22a3 Make preservation of teaching intent a required feature review criterion
+26ccff3 Teach J and K telemetry with independent simulated endpoints, raw capture and v1 decoding
+bff89c7 Map workshop starter exercises to telemetry learning and acceptance evidence
+cf9bde7 Teach Arduino text output, v1 temperature decoding and legacy RX playback
+9fd2790 Verify BalloonReceiver Windows file playback and compare native output without serial capture
+dbf724f Render low-rate BalloonReceiver teaching archives from binary missions and verify offline replay
+d72e1a7 Complete teacher station monitoring, offline log imports, buffered acquisition and parity tests
+f1e7d2e Build offline teacher station with binary simulation, serial acquisition, mission playback and verification
+8357719 Isolate teacher fallback, BalloonReceiver analysis and binary receiver tests
+0ca8cb9 Add telemetry dashboard and flight data plan
+e773c36 Define ground station system architecture
+bda5cbf Record first successful CI run
+6b54456 Add project plan and CI workflow

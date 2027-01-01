@@ -1,0 +1,42 @@
+Direct 0
+Sketch uses 2410 bytes (7%) of program storage space. Maximum is 32256 bytes.
+Global variables use 208 bytes (10%) of dynamic memory, leaving 1840 bytes for local variables. Maximum is 2048 bytes.
+Direct 1
+Sketch uses 2210 bytes (6%) of program storage space. Maximum is 32256 bytes.
+Global variables use 188 bytes (9%) of dynamic memory, leaving 1860 bytes for local variables. Maximum is 2048 bytes.
+MultiRate 0
+Sketch uses 3796 bytes (11%) of program storage space. Maximum is 32256 bytes.
+Global variables use 238 bytes (11%) of dynamic memory, leaving 1810 bytes for local variables. Maximum is 2048 bytes.
+MultiRate 1
+Sketch uses 4590 bytes (14%) of program storage space. Maximum is 32256 bytes.
+Global variables use 268 bytes (13%) of dynamic memory, leaving 1780 bytes for local variables. Maximum is 2048 bytes.
+OneFlag 0
+Sketch uses 2132 bytes (6%) of program storage space. Maximum is 32256 bytes.
+Global variables use 208 bytes (10%) of dynamic memory, leaving 1840 bytes for local variables. Maximum is 2048 bytes.
+OneFlag 1
+Sketch uses 3790 bytes (11%) of program storage space. Maximum is 32256 bytes.
+Global variables use 237 bytes (11%) of dynamic memory, leaving 1811 bytes for local variables. Maximum is 2048 bytes.
+StudentPolicy 0
+Sketch uses 3612 bytes (11%) of program storage space. Maximum is 32256 bytes.
+Global variables use 228 bytes (11%) of dynamic memory, leaving 1820 bytes for local variables. Maximum is 2048 bytes.
+StudentPolicy 1
+Sketch uses 5372 bytes (16%) of program storage space. Maximum is 32256 bytes.
+Global variables use 282 bytes (13%) of dynamic memory, leaving 1766 bytes for local variables. Maximum is 2048 bytes.
+TelemetryBasic 0
+Sketch uses 5904 bytes (18%) of program storage space. Maximum is 32256 bytes.
+Global variables use 289 bytes (14%) of dynamic memory, leaving 1759 bytes for local variables. Maximum is 2048 bytes.
+TelemetryBasic 1
+Sketch uses 5906 bytes (18%) of program storage space. Maximum is 32256 bytes.
+Global variables use 289 bytes (14%) of dynamic memory, leaving 1759 bytes for local variables. Maximum is 2048 bytes.
+TelemetryBatch 0
+Sketch uses 6614 bytes (20%) of program storage space. Maximum is 32256 bytes.
+Global variables use 307 bytes (14%) of dynamic memory, leaving 1741 bytes for local variables. Maximum is 2048 bytes.
+TelemetryBatch 1
+Sketch uses 8994 bytes (27%) of program storage space. Maximum is 32256 bytes.
+Global variables use 455 bytes (22%) of dynamic memory, leaving 1593 bytes for local variables. Maximum is 2048 bytes.
+Temperature 0
+Sketch uses 4626 bytes (14%) of program storage space. Maximum is 32256 bytes.
+Global variables use 242 bytes (11%) of dynamic memory, leaving 1806 bytes for local variables. Maximum is 2048 bytes.
+Temperature 1
+Sketch uses 4626 bytes (14%) of program storage space. Maximum is 32256 bytes.
+Global variables use 242 bytes (11%) of dynamic memory, leaving 1806 bytes for local variables. Maximum is 2048 bytes.

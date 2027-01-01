@@ -1,5 +1,7 @@
 # satellight
 
+教師備援版請從 [Rust / WASM 任務地面站](ground-station-wasm/README.md) 開始。此專案引用獨立的 SateLink 0.18，課程、飛行策略、BalloonReceiver 相容性與模擬資料都由本專案維護。
+
 探空氣球地面站與實驗資料平台。專案依職責分為四個部分：
 
 - [frontend](frontend/README.md)：儀表板與資料視覺化。
@@ -8,7 +10,7 @@
 - [flight](flight/README.md)：衛星端資料處理與傳輸。
 
 `frontend` 已有本機合成遙測 MVP，可直接開啟 [前端入口](frontend/index.html) 預覽。
-其餘目錄仍在規劃階段；MVP 尚未連接硬體、地面站、後端或資料庫。詳見[架構](knowledge/architecture.md)
+此前端 MVP 尚未連接硬體、地面站、後端或資料庫。詳見[架構](knowledge/architecture.md)
 與[專案計畫](knowledge/plan.md)。
 
 ## 保守擴張的基本原則

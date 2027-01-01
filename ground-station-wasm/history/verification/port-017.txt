@@ -1,0 +1,38 @@
+sl17build:test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+sl17build:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+sl17build:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+sl17build:cut-130.bin 3456 true
+sl17build:cut-240.bin 6106 true
+sl17build:cut-46.bin 844 true
+sl17build:cut-90.bin 2168 true
+sl17build:loss.bin 5570 true
+sl17build:source.bin 20080 true
+sl17build:Custom ADC • timestamps, flags, full signed range OK
+sl17build:Offline browser OK
+sl17mission:test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+sl17mission:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+sl17mission:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+sl17mission:Offline pages built, map count 9
+sl17mission:BalloonReceiver 84 files exact
+sl17mission:cut-130.bin 807 frames
+sl17mission:cut-240.bin 1367 frames
+sl17mission:cut-46.bin 314 frames
+sl17mission:cut-90.bin 572 frames
+sl17mission:loss.bin 1108 frames
+sl17mission:source.bin 4671 frames
+sl17mission:WASM feedback E7/E8/E9 OK
+sl17browser:Workshop 23 lesson OK
+sl17browser:J/K lab, raw replay, text/binary OK
+sl17browser:Pages, scenarios, commands, ZIP OK
+sl17browser:Mock Web Serial listen only and E7/E9 feedback passed
+sl17browser:IndexedDB reload, exports, legacy, mobile OK
+sl17duplex:Full transport comparison 366 runs 0 mismatches
+portable17:test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+portable17:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+portable17:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+portable17:Offline pages built, map count 0
+portable17:Workshop 23 lesson OK
+portable17:J/K lab, raw replay, text/binary OK
+portable17:Pages, scenarios, commands, ZIP OK
+portable17:Mock Web Serial listen only and E7/E9 feedback passed
+portable17:IndexedDB reload, exports, legacy, mobile OK

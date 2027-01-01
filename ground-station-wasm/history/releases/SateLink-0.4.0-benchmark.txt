@@ -1,0 +1,18 @@
+original ['Sketch uses 3578 bytes (11%) of program storage space. Maximum is 32256 bytes.', 'Global variables use 335 bytes (16%) of dynamic memory, leaving 1713 bytes for local variables. Maximum is 2048 bytes.']
+7447 53454345502c34322c54454d502c32362e33310d0a
+adapter-text ['Sketch uses 5564 bytes (17%) of program storage space. Maximum is 32256 bytes.', 'Global variables use 462 bytes (22%) of dynamic memory, leaving 1586 bytes for local variables. Maximum is 2048 bytes.']
+10294 53454345502c34322c54454d502c32362e33310d0a
+adapter-bin ['Sketch uses 5566 bytes (17%) of program storage space. Maximum is 32256 bytes.', 'Global variables use 462 bytes (22%) of dynamic memory, leaving 1586 bytes for local variables. Maximum is 2048 bytes.']
+16277 534c012301010000002a00000000000000030012470a566b
+direct-text ['Sketch uses 2256 bytes (6%) of program storage space. Maximum is 32256 bytes.', 'Global variables use 323 bytes (15%) of dynamic memory, leaving 1725 bytes for local variables. Maximum is 2048 bytes.']
+4564 53454345502c34322c54454d502c32362e33310d0a
+direct-bin ['Sketch uses 2168 bytes (6%) of program storage space. Maximum is 32256 bytes.', 'Global variables use 309 bytes (15%) of dynamic memory, leaving 1739 bytes for local variables. Maximum is 2048 bytes.']
+1796 534c012301010000002a00000000000000030012470a566b
+typed-print ['Sketch uses 3762 bytes (11%) of program storage space. Maximum is 32256 bytes.', 'Global variables use 328 bytes (16%) of dynamic memory, leaving 1720 bytes for local variables. Maximum is 2048 bytes.']
+2937 534c012301010000002a00000000000000030012470a566b
+SateLink-text ['Sketch uses 5996 bytes (18%) of program storage space. Maximum is 32256 bytes.', 'Global variables use 411 bytes (20%) of dynamic memory, leaving 1637 bytes for local variables. Maximum is 2048 bytes.']
+8328 53454345502c34322c54454d502c32362e33310d0a
+SateLink-bin ['Sketch uses 5518 bytes (17%) of program storage space. Maximum is 32256 bytes.', 'Global variables use 399 bytes (19%) of dynamic memory, leaving 1649 bytes for local variables. Maximum is 2048 bytes.']
+3325 534c012301010000002a00000000000000030012470a566b
+SateLink-debug ['Sketch uses 6064 bytes (18%) of program storage space. Maximum is 32256 bytes.', 'Global variables use 496 bytes (24%) of dynamic memory, leaving 1552 bytes for local variables. Maximum is 2048 bytes.']
+11159 534c012301010000002a00000000000000030012470a566b
