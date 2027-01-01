@@ -32,6 +32,14 @@ class ExportTests(unittest.TestCase):
             self.root
         )
 
+    def test_temperature_batch(self):
+        run = self.setup_run()
+        payload = bytes.fromhex("12 03 01 47 0A 64 00 FF 64 00 02")
+        run.ingest(packet(226, payload, 1, 300), 1800000000)
+        self.assertEqual(run.dec.values["Tin"], 26.32)
+        _, events = self.read(run, 1)
+        self.assertEqual(events[0][1], b"$Temp,26.32\r\n")
+
     def test_workshop_lines(self):
         r = self.setup_run("serial", dict(DEFAULT, calibration=[[0.01, 0]] * 7))
         r.ingest(

@@ -67,6 +67,9 @@ def check(browser, origin):
     page.wait_for_function("img && img.naturalWidth===640")
     page.select_option("#reference", "1")
     expect(at("#location")).to_contain_text("相對高度")
+    expect(at("#location")).to_contain_text("方位角")
+    assert page.evaluate("viewAngles(0,0,0,1,10,10)")==[90,45]
+    assert page.evaluate("viewAngles(0,0,0,0,0,0)")==[None,None]
     assert page.evaluate("geo(22.9999,120.2189,14)[0]===geo(...info.maps[key])[0]")
     page.select_option("#reference", "0")
     for region, n in [("Tainan", 7), ("NCKU", 2)]:

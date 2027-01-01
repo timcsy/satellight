@@ -478,6 +478,14 @@ function levels() {
     .map(([, a]) => a[2]);
   options("zoom", Object.fromEntries(z.map((n) => [n, "Z " + n])));
 }
+// Local tangent approximation for the classroom map, not a pointing controller.
+function viewAngles(a,b,lat,lon,horizontalMetres,height) {
+  const rad=Math.PI/180,dl=(lon-b)*rad;
+  const y=Math.sin(dl)*Math.cos(lat*rad);
+  const x=Math.cos(a*rad)*Math.sin(lat*rad)-Math.sin(a*rad)*Math.cos(lat*rad)*Math.cos(dl);
+  return [horizontalMetres>0?(Math.atan2(y,x)/rad+360)%360:null,
+    Number.isFinite(height)&&(height||horizontalMetres)?Math.atan2(height,horizontalMetres)/rad:null];
+}
 function geo(lat, lon, z) {
   let n = 256 * 2 ** z;
   return [
@@ -563,12 +571,15 @@ function map() {
                 Math.sin(B / 2) ** 2,
           ),
         );
+      const height=v.altitude_msl_m==null?null:v.altitude_msl_m-points[dist.length][3];
+      const [az,el]=viewAngles(a,b,v.latitude,v.longitude,km*1000,height);
       dist.push(
         "水平 " +
           num(km) +
           " km　相對高度 " +
-          num(v.altitude_msl_m - points[dist.length][3], 1) +
-          " m",
+          num(height, 1) +
+          " m　方位角 " + (az==null?"—":num(az,1)+"°") +
+          "　仰角（近似） " + (el==null?"—":num(el,1)+"°"),
       );
     }
   }

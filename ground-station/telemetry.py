@@ -5,6 +5,7 @@ import struct
 from binascii import crc_hqx
 from collections import Counter
 
+import temperature_batch
 from receiver import GNSS, HEADER, SYNC
 
 POWER = ["VepsG", "Vbatt", "Vsolar", "TS", "3V3", "5V", "3V3efuse"]
@@ -17,6 +18,7 @@ NAMES = {
     33: "RH",
     34: "PRESSURE",
     35: "TEMP",
+    temperature_batch.TYPE: "TEMP_BATCH",
     48: "IMU",
     49: "ATTITUDE",
     64: "POWER",
@@ -196,6 +198,9 @@ class Decoder:
         if k == 32:
             GNSS.unpack(p)
             return dict(f.position() or {}, fix=int(bool(f.position())))
+        if k == temperature_batch.TYPE:
+            sensor, rows = temperature_batch.unpack(p, f.uptime_ms)
+            return {TEMPS[sensor - 18]: rows[-1][1] / 100}
         if k in (33, 34, 35):
             i, v = struct.unpack({33: "<BH", 34: "<BI", 35: "<Bh"}[k], p)
             if k == 35:
