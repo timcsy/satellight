@@ -1,0 +1,808 @@
+const $ = (id) => document.getElementById(id),
+  esc = (x) =>
+    String(x)
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;");
+function options(id, obj) {
+  let el = $(id),
+    old = el.value;
+  el.innerHTML = Object.entries(obj)
+    .map(([k, v]) => '<option value="' + esc(k) + '">' + esc(v) + "</option>")
+    .join("");
+  if (Object.hasOwn(obj, old)) el.value = old;
+}
+const pairs = (a) => Object.fromEntries(a.map((x) => [x, x]));
+const pages = {
+  flight: "飛行總覽",
+  science: "科學實驗",
+  power: "電力與監控",
+  link: "鏈路診斷",
+  archive: "任務檔案",
+  settings: "接收設定",
+};
+let page = "flight",
+  info = {},
+  data = {},
+  s = {},
+  cfg,
+  rows = [],
+  r = {},
+  v = {},
+  session = "",
+  end = 0,
+  playing = false,
+  init = false,
+  busy = false,
+  toastTimer;
+function show(id) {
+  page = id;
+  for (let k in pages) {
+    $(k).hidden = k !== id;
+    $("nav" + k).classList.toggle("on", id === k);
+  }
+  $("trend").hidden = ["settings", "archive"].includes(id);
+  draw();
+}
+for (let [k, label] of Object.entries(pages)) {
+  let b = document.createElement("button");
+  b.textContent = label;
+  b.id = "nav" + k;
+  b.onclick = () => show(k);
+  $("nav").append(b);
+}
+function toast(msg) {
+  $("toast").hidden = false;
+  $("toast").textContent = msg;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => ($("toast").hidden = true), 3500);
+}
+async function api(path, q) {
+  let res = await fetch(
+    "/" + path,
+    q
+      ? {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(q),
+        }
+      : {},
+  );
+  let x = await res.json();
+  if (!res.ok) throw Error(x.error || "無法連線");
+  return x;
+}
+async function control(q) {
+  try {
+    await api("control", q);
+    if (q.mode) {
+      live();
+      await refresh();
+    }
+    if (q.config) {
+      cfg = q.config;
+      fields();
+      toast("已儲存");
+    }
+    if (q.commands) toast("已記錄模擬指令");
+    await poll();
+    return true;
+  } catch (e) {
+    toast(e.message);
+    return false;
+  }
+}
+async function refresh() {
+  info = await api("info");
+  options("sessions", pairs(info.sessions));
+  options("ports", { "": "選擇串口", ...pairs(info.ports) });
+  if (cfg && info.ports.includes(cfg.port)) $("ports").value = cfg.port;
+  levels();
+}
+function live() {
+  session = "";
+  end = 0;
+  playing = false;
+}
+const num = (x, p = 2) => (Number.isFinite(x) ? x.toFixed(p) : "—"),
+  clock = (t) =>
+    t ? new Date(t * 1000).toLocaleTimeString("zh-TW", { hour12: false }) : "—";
+function stale(k) {
+  return !r.ts?.[k] || r.t - r.ts[k] > 4.5;
+}
+function tile(label, x, unit = "", warn = false) {
+  return (
+    '<div class="tile"><small>' +
+    esc(label) +
+    '</small><b class="' +
+    (warn ? "warn" : "") +
+    '">' +
+    esc(x) +
+    "<small>" +
+    esc(unit) +
+    "</small></b></div>"
+  );
+}
+function metric(label, k, u, p = 2) {
+  return tile(label, num(v[k], p), stale(k) ? "過期 / 缺值" : u, stale(k));
+}
+function lines(obj) {
+  return Object.entries(obj)
+    .map(
+      ([k, x]) => "<div><span>" + esc(k) + "</span><b>" + esc(x) + "</b></div>",
+    )
+    .join("");
+}
+function table(head, body) {
+  return (
+    "<table><thead><tr>" +
+    head.map((x) => "<th>" + esc(x) + "</th>").join("") +
+    "</tr></thead><tbody>" +
+    body
+      .map(
+        (a) =>
+          "<tr>" + a.map((x) => "<td>" + esc(x) + "</td>").join("") + "</tr>",
+      )
+      .join("") +
+    "</tbody></table>"
+  );
+}
+function update() {
+  let sim = data.session?.endsWith("sim"),
+    replay = !!session;
+  $("mode").textContent =
+    (replay ? "回放 · " : "") +
+    (sim ? "模擬資料" : data.session ? "串口資料" : "待機");
+  $("health").textContent =
+    (s.mode === "idle"
+      ? "未錄製"
+      : s.mode === "fault"
+        ? "寫入異常"
+        : s.mode === "sim"
+          ? s.paused
+            ? "模擬暫停"
+            : "模擬錄製中"
+          : s.connected
+            ? "串口錄製中"
+            : "串口重連") +
+    "　" +
+    s.count +
+    " 筆　" +
+    s.segments +
+    " 段　磁碟 " +
+    num(s.free / 1e9, 1) +
+    " GB";
+  let nofix = !v.fix || stale("fix"),
+    warn = [
+      s.error,
+      s.backlog >= s.threshold ? "串口積壓 " + s.backlog + " B" : "",
+      r.t && (!r.rx || r.rx_age > 4.5) ? "收訊中斷" : "",
+      nofix ? "無有效定位，保留最後位置" : "",
+      stale("Tout") ? "外溫未更新" : "",
+      v.TopQuality & 2 ? "頂面光感飽和" : "",
+    ].filter(Boolean);
+  $("notice").hidden = !warn.length;
+  $("notice").textContent = warn.join("　·　");
+  $("stamp").textContent =
+    "接收 " + clock(r.rx) + "　任務 " + (data.session || "—");
+  $("summary").innerHTML =
+    tile(
+      "海拔高度 · MSL",
+      num(v.altitude_msl_m, 1),
+      nofix ? "最後有效值" : "m",
+      nofix,
+    ) +
+    metric("電池電壓", "Vbatt", "V") +
+    metric("外部溫度", "Tout", "°C") +
+    tile("已驗證封包", r.total || 0, "frames") +
+    tile(
+      "缺口 / CRC",
+      (r.stats?.gap || 0) + " / " + (r.stats?.crc || 0),
+      "",
+      !!(r.stats?.gap || r.stats?.crc),
+    );
+  $("fix").innerHTML = lines({
+    定位品質: nofix ? "失鎖" : v.fix_quality,
+    "最後有效 UTC": v.utc
+      ? new Date(v.utc * 1000).toISOString().slice(11, 19)
+      : "—",
+    "衛星數 / HDOP": nofix ? "—" : v.satellites + " / " + num(v.hdop),
+    定位接收時間: r.ts?.latitude
+      ? sim
+        ? "T+" + r.ts.latitude + " s"
+        : clock(r.ts.latitude)
+      : "—",
+    緯度: num(v.latitude, 6),
+    經度: num(v.longitude, 6),
+  });
+  $("att").innerHTML = lines({
+    融合模式: v.mode === 2 ? "9D" : v.mode === 1 ? "6D" : "—",
+    "Qw / Qx": num(v.qw, 3) + " / " + num(v.qx, 3),
+    "Qy / Qz": num(v.qy, 3) + " / " + num(v.qz, 3),
+  });
+  let [qw, qx, qy, qz] = ["qw", "qx", "qy", "qz"].map((k) => v[k]),
+    norm = Math.hypot(qw, qx, qy, qz);
+  $("sat").style.visibility = norm && !stale("qw") ? "visible" : "hidden";
+  if (norm)
+    $("sat").style.transform =
+      "rotateX(-26deg) rotateY(24deg) rotate3d(" +
+      [
+        qx,
+        qy,
+        qz,
+        2 * Math.acos(Math.max(-1, Math.min(1, qw / norm))) + "rad",
+      ].join(",") +
+      ")";
+  $("light").innerHTML = table(
+    ["測點", "Red", "Green", "Blue", "Clear", "品質"],
+    ["Top", "Bottom", "A", "B", "C"].map((k, i) => [
+      ["頂面", "底面", "側面 A", "側面 B", "側面 C"][i],
+      ...[..."RGBC"].map((c) => v[k + c] ?? "—"),
+      stale(k + "R")
+        ? "過期"
+        : v[k + "Quality"] & 2
+          ? "飽和"
+          : v[k + "Quality"] & 1
+            ? "正常"
+            : "無效",
+    ]),
+  );
+  $("env").innerHTML =
+    metric("內溫", "Tin", "°C") +
+    metric("外溫", "Tout", "°C") +
+    metric("散熱片", "Tsink", "°C") +
+    metric("相對濕度", "RH", "%") +
+    metric("氣壓", "Pa", "Pa", 0);
+  $("imu").innerHTML = table(
+    ["IMU 原始值", "X", "Y", "Z"],
+    ["a", "g", "m"].map((k, i) => [
+      ["加速度", "陀螺儀", "磁力計"][i],
+      ...[..."xyz"].map((c) => v[k + c] ?? "—"),
+    ]),
+  );
+  $("rails").innerHTML = [
+    "VepsG",
+    "Vbatt",
+    "Vsolar",
+    "TS",
+    "3V3",
+    "5V",
+    "3V3efuse",
+  ]
+    .map((k, i) => metric(k + " · ADC " + (v["ADC" + i] ?? "—"), k, "V"))
+    .join("");
+  let stats = r.stats || {};
+  $("quality").innerHTML =
+    Object.entries({
+      gap: "序號缺口",
+      duplicate: "重複",
+      late: "晚到",
+      crc: "CRC 錯誤",
+      unknown: "未知類型",
+      version: "版本",
+      discarded_bytes: "略過位元組",
+      malformed: "格式錯誤",
+      invalid: "無效",
+      truncated: "截斷",
+      length: "長度錯誤",
+    })
+      .map(([k, l]) => tile(l, stats[k] || 0, "", !!stats[k]))
+      .join("") +
+    tile("目前任務 · RX 積壓峰值", s.peak, "B") +
+    tile("目前任務 · 模擬 TX", s.tx, "筆");
+  $("packets").innerHTML = table(
+    ["類型", "計數", "最近 payload · HEX"],
+    Object.entries(r.types || {}).map(([k, n]) => [
+      s.types[k] || "0x" + Number(k).toString(16),
+      n,
+      r.hex[k],
+    ]),
+  );
+  $("events").innerHTML = table(
+    ["時間", "類別", "內容"],
+    (data.logs || []).map(([t, k, x]) => [clock(t), k, x]),
+  );
+  $("sessionName").textContent = data.session || "未選取任務";
+  $("downloads").innerHTML = data.session
+    ? Object.entries({
+        raw: "RX 原始檔",
+        gps: "定位 CSV",
+        frames: "封包 CSV",
+        data: "感測 CSV",
+        error: "錯誤 CSV",
+        tx: "發送 CSV",
+      })
+        .map(
+          ([k, l]) =>
+            '<a href="/' +
+            (k === "raw" ? "raw?" : "csv?kind=" + k + "&") +
+            "session=" +
+            encodeURIComponent(data.session) +
+            '">' +
+            l +
+            "</a>",
+        )
+        .join("")
+    : "";
+  $("time").max = data.count || 1;
+  $("time").value = r.id || 1;
+  $("cursor").textContent =
+    (r.id || 0) + " / " + (data.count || 0) + "　" + clock(r.wall);
+  $("play").textContent = playing ? "Ⅱ 暫停" : "▶ 回放";
+  $("pause").textContent = s.paused ? "繼續" : "暫停";
+  $("scene").value = s.scene;
+  $("speed").value = s.speed;
+  let keys = Object.keys(v);
+  if (keys.join() != Array.from($("channel").options, (o) => o.value).join()) {
+    options("channel", pairs(keys));
+    if (!init && keys.includes("altitude_msl_m"))
+      $("channel").value = "altitude_msl_m";
+  }
+  init = true;
+  custom();
+  draw();
+}
+async function poll() {
+  if (busy) return;
+  busy = true;
+  try {
+    let key = session,
+      idx = end;
+    let x = await api(
+      "state?session=" + encodeURIComponent(key) + (idx ? "&end=" + idx : ""),
+    );
+    if (key !== session || idx !== end) return;
+    data = x;
+    s = x.status;
+    rows = x.rows;
+    r = rows.at(-1) || {};
+    v = r.v || {};
+    if (!cfg) {
+      cfg = s.cfg;
+      setup();
+      await refresh();
+    }
+    update();
+  } catch (e) {
+    $("notice").hidden = false;
+    $("notice").textContent = "瀏覽器資料流中斷 · " + e.message;
+    console.error(e);
+  } finally {
+    busy = false;
+  }
+}
+function canvas(id) {
+  let c = $(id),
+    w = c.clientWidth,
+    h = c.clientHeight,
+    d = devicePixelRatio;
+  c.width = w * d;
+  c.height = h * d;
+  let ctx = c.getContext("2d");
+  ctx.scale(d, d);
+  return [ctx, w, h];
+}
+let dx = 0,
+  dy = 0,
+  tracking = true,
+  img,
+  key = "",
+  drag;
+function levels() {
+  let z = Object.entries(info.maps || {})
+    .filter(([k]) => k.startsWith($("region").value))
+    .map(([, a]) => a[2]);
+  options("zoom", Object.fromEntries(z.map((n) => [n, "Z " + n])));
+}
+function geo(lat, lon, z) {
+  let n = 256 * 2 ** z;
+  return [
+    (n * lon) / 360,
+    (-n *
+      Math.asinh(
+        Math.tan((Math.max(-85, Math.min(85, lat)) * Math.PI) / 180),
+      )) /
+      (2 * Math.PI),
+  ];
+}
+function map() {
+  let [ctx, w, h] = canvas("map"),
+    f = Object.keys(info.maps || {}).find(
+      (k) =>
+        k.startsWith($("region").value) && info.maps[k][2] == +$("zoom").value,
+    );
+  if (!f) {
+    $("outside").textContent = "缺少離線底圖";
+    return;
+  }
+  if (key !== f) {
+    key = f;
+    img = new Image();
+    img.onload = map;
+    img.src = "/map?file=" + encodeURIComponent(f);
+  }
+  if (!img.complete || !img.naturalWidth) return;
+  let [lat, lon, z] = info.maps[f],
+    base = geo(lat, lon, z),
+    scale = Math.max(w / img.width, h / img.height) * 1.1;
+  function offset(a, b) {
+    return geo(a, b, z).map((x, i) => (x - base[i]) * scale);
+  }
+  let pos = v.latitude != null ? offset(v.latitude, v.longitude) : null;
+  if (tracking && pos) {
+    dx = -pos[0];
+    dy = -pos[1];
+  }
+  let x = w / 2 + dx,
+    y = h / 2 + dy,
+    W = img.width * scale,
+    H = img.height * scale;
+  ctx.drawImage(img, x - W / 2, y - H / 2, W, H);
+  $("outside").textContent =
+    pos && (Math.abs(pos[0]) > W / 2 || Math.abs(pos[1]) > H / 2)
+      ? "超出底圖範圍，請切換區域或縮小"
+      : "";
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "#0066d9";
+  ctx.beginPath();
+  let pen = false;
+  for (let [id, lat, lon] of data.trail || []) {
+    let [a, b] = offset(lat, lon);
+    ctx[pen === id - 1 && id > 1 ? "lineTo" : "moveTo"](x + a, y + b);
+    pen = id;
+  }
+  ctx.stroke();
+  let dist = [];
+  let points = (session ? data.config : cfg).points;
+  if ($("reference").dataset.key !== JSON.stringify(points)) {
+    $("reference").dataset.key = JSON.stringify(points);
+    options("reference", Object.fromEntries(points.map((p, i) => [i, p[0]])));
+  }
+  for (let [name, a, b] of (session ? data.config : cfg).points) {
+    let [u, m] = offset(a, b);
+    ctx.fillStyle = "#122e51";
+    ctx.fillRect(x + u - 5, y + m - 5, 10, 10);
+    ctx.font = "bold 13px system-ui";
+    ctx.fillText(name, x + u + 8, y + m);
+    if (pos) {
+      let rad = Math.PI / 180,
+        A = (v.latitude - a) * rad,
+        B = (v.longitude - b) * rad;
+      let km =
+        12742 *
+        Math.asin(
+          Math.sqrt(
+            Math.sin(A / 2) ** 2 +
+              Math.cos(a * rad) *
+                Math.cos(v.latitude * rad) *
+                Math.sin(B / 2) ** 2,
+          ),
+        );
+      dist.push(
+        "水平 " +
+          num(km) +
+          " km　相對高度 " +
+          num(v.altitude_msl_m - points[dist.length][3], 1) +
+          " m",
+      );
+    }
+  }
+  if (pos) {
+    ctx.beginPath();
+    ctx.arc(x + pos[0], y + pos[1], 8, 0, 7);
+    ctx.fillStyle = v.fix && !stale("latitude") ? "#f73755" : "#8c8c8c";
+    ctx.fill();
+    ctx.strokeStyle = "white";
+    ctx.stroke();
+  }
+  $("location").textContent = dist[+$("reference").value] || "等待定位";
+  $("follow").classList.toggle("active", tracking);
+}
+function draw() {
+  if (page === "flight") map();
+  if ($("trend").hidden) return;
+  let [ctx, w, h] = canvas("chart"),
+    k = $("channel").value,
+    a = rows
+      .slice(-Number($("window").value))
+      .map((p) => (p.t - p.ts[k] <= 4.5 ? p.v[k] : null)),
+    b = a.filter(Number.isFinite);
+  $("range").textContent = "";
+  if (!b.length) return;
+  let lo = Math.min(...b),
+    hi = Math.max(...b);
+  $("range").textContent = num(lo) + " — " + num(hi);
+  ctx.strokeStyle = "#304451";
+  for (let i = 0; i < 4; i++) {
+    ctx.beginPath();
+    ctx.moveTo(0, 12 + i * 38);
+    ctx.lineTo(w, 12 + i * 38);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = "#64e9ca";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  let pen = false;
+  a.forEach((t, i) => {
+    if (!Number.isFinite(t)) {
+      pen = false;
+      return;
+    }
+    let x = (i * w) / Math.max(1, a.length - 1),
+      y = hi === lo ? h / 2 : 126 - ((t - lo) * 114) / (hi - lo);
+    ctx[pen ? "lineTo" : "moveTo"](x, y);
+    pen = true;
+  });
+  ctx.stroke();
+}
+const form = {
+  label: ["標題", "光感 R"],
+  group: ["群組", "光學"],
+  unit: ["單位", "count"],
+  version: ["版本", 1],
+  kind: ["類型（十進位）", 16],
+  sensor: ["首位 ID", -1],
+  offset: ["位移", 5],
+  format: ["型別", ["H", "h", "I", "i", "B", "b", "f"]],
+  scale: ["倍率", 1],
+  bias: ["偏移", 0],
+  precision: ["小數位", 0],
+  width: ["寬度 1–4", 1],
+  space: ["間距 px", 0],
+};
+function fields() {
+  $("fieldList").innerHTML = cfg.fields
+    .map(
+      (f, i) =>
+        '<div class="line">' +
+        esc(f.group + " / " + f.label) +
+        '<button data-index="' +
+        i +
+        '">移除</button></div>',
+    )
+    .join("");
+}
+function custom() {
+  let out = "",
+    last = null;
+  for (let f of (session ? data.config : cfg).fields) {
+    if (last !== f.group) {
+      last = f.group;
+      out += "<h2>" + esc(last) + "</h2>";
+    }
+    let hex = r.hex?.[f.kind],
+      value;
+    if (
+      hex &&
+      f.version === 1 &&
+      r.fresh?.[f.kind] != null &&
+      r.t - r.fresh[f.kind] <= 4.5
+    ) {
+      let bytes = new Uint8Array(
+        (hex.match(/../g) || []).map((x) => parseInt(x, 16)),
+      );
+      if (f.sensor === -1 || bytes[0] === f.sensor)
+        try {
+          value =
+            new DataView(bytes.buffer)[
+              "get" +
+                {
+                  B: "Uint8",
+                  b: "Int8",
+                  H: "Uint16",
+                  h: "Int16",
+                  I: "Uint32",
+                  i: "Int32",
+                  f: "Float32",
+                }[f.format]
+            ](f.offset, true) *
+              f.scale +
+            f.bias;
+        } catch {}
+    }
+    out += tile(f.label, num(value, f.precision), f.unit).replace(
+      'class="tile"',
+      'class="tile" style="grid-column:span ' +
+        f.width +
+        ";margin-top:" +
+        f.space +
+        'px"',
+    );
+  }
+  $("custom").innerHTML = out;
+}
+function setup() {
+  for (let k of ["baud", "limit", "seconds"]) $(k).value = cfg[k];
+  $("points").innerHTML = cfg.points
+    .map(
+      (p) =>
+        '<div class="row">' +
+        p
+          .map(
+            (x, i) =>
+              '<input type="' +
+              (i ? "number" : "text") +
+              '" step="any" value="' +
+              esc(x) +
+              '">',
+          )
+          .join("") +
+        "</div>",
+    )
+    .join("");
+  $("field").innerHTML =
+    Object.entries(form)
+      .map(
+        ([k, [l, d]]) =>
+          "<label>" +
+          l +
+          (Array.isArray(d)
+            ? '<select name="' +
+              k +
+              '">' +
+              d.map((v) => "<option>" + v + "</option>").join("") +
+              "</select>"
+            : '<input required name="' +
+              k +
+              '" type="' +
+              (typeof d === "number" ? "number" : "text") +
+              '" step="any" value="' +
+              d +
+              '">') +
+          "</label>",
+      )
+      .join("") + "<button>新增欄位</button>";
+  fields();
+}
+$("field").onsubmit = (e) => {
+  e.preventDefault();
+  let f = Object.fromEntries(new FormData(e.target));
+  for (let k in f) if (typeof form[k][1] === "number") f[k] = +f[k];
+  control({ config: { ...cfg, fields: [...cfg.fields, f] } });
+};
+$("fieldList").onclick = (e) => {
+  if (e.target.dataset.index != null)
+    control({
+      config: {
+        ...cfg,
+        fields: cfg.fields.filter((_, i) => i !== +e.target.dataset.index),
+      },
+    });
+};
+function save() {
+  return control({
+    config: {
+      ...cfg,
+      port: $("ports").value,
+      baud: +$("baud").value,
+      limit: +$("limit").value,
+      seconds: +$("seconds").value,
+      points: Array.from($("points").children, (row) =>
+        Array.from(row.children, (e, i) => (i ? +e.value : e.value)),
+      ),
+    },
+  });
+}
+$("save").onclick = save;
+$("connect").onclick = async () => {
+  if (await save()) control({ mode: "serial" });
+};
+$("new").onclick = () => control({ mode: "sim" });
+$("stop").onclick = () => control({ mode: "idle" });
+$("scan").onclick = $("refresh").onclick = refresh;
+options("scene", {
+  normal: "正常飛行",
+  nofix: "定位失鎖",
+  stale: "外溫停止",
+  saturation: "光感飽和",
+  gap: "序號缺口",
+  duplicate: "重複封包",
+  silent: "收訊中斷",
+  crc: "CRC 損壞",
+  unknown: "未知封包",
+  version: "版本錯誤",
+  truncated: "截斷",
+  storage: "磁碟異常",
+});
+options(
+  "cmd",
+  pairs([
+    "NOP",
+    "TIMESET",
+    "TLM_FLUSH",
+    "SAFE",
+    "28V_ON",
+    "28V_OFF",
+    "PPS_START",
+    "PPS_STOP",
+  ]),
+);
+for (let id of ["speed", "rate"])
+  options(id, { 1: "1×", 2: "2×", 4: "4×", 8: "8×" });
+$("dry").onclick = () => control({ commands: [$("cmd").value] });
+$("dryBatch").onclick = async () => {
+  let f = $("batch").files[0];
+  if (f) control({ commands: (await f.text()).trim().split(/\s+/) });
+};
+$("scene").onchange = (e) => control({ scene: e.target.value });
+$("speed").onchange = (e) => control({ speed: +e.target.value });
+$("pause").onclick = () => control({ paused: !s.paused });
+$("step").onclick = () => control({ step: true });
+$("load").onclick = () => {
+  session = $("sessions").value;
+  end = 1;
+  playing = false;
+  show("flight");
+  poll();
+};
+$("live").onclick = () => {
+  live();
+  poll();
+};
+$("play").onclick = () => {
+  if (!data.session) return;
+  session = data.session;
+  if (!end || end >= data.count) end = 1;
+  playing = !playing;
+  poll();
+};
+$("time").oninput = (e) => {
+  session = data.session;
+  end = +e.target.value;
+  playing = false;
+  poll();
+};
+$("map").onpointerdown = (e) => {
+  tracking = false;
+  drag = [e.clientX - dx, e.clientY - dy];
+  $("map").setPointerCapture(e.pointerId);
+};
+$("map").onpointermove = (e) => {
+  if (drag) {
+    dx = e.clientX - drag[0];
+    dy = e.clientY - drag[1];
+    map();
+  }
+};
+$("map").onlostpointercapture = () => (drag = null);
+$("home").onclick = () => {
+  dx = dy = 0;
+  tracking = false;
+  map();
+};
+$("follow").onclick = () => {
+  tracking = true;
+  map();
+};
+$("region").onchange = () => {
+  levels();
+  $("home").click();
+};
+$("zoom").onchange = () => {
+  dx = dy = 0;
+  map();
+};
+$("channel").onchange = $("window").onchange = draw;
+$("reference").onchange = map;
+window.onresize = draw;
+show("flight");
+poll();
+let last = performance.now(),
+  carry = 0;
+setInterval(() => {
+  let now = performance.now(),
+    elapsed = now - last;
+  last = now;
+  if (playing) {
+    carry +=
+      (elapsed * Number($("rate").value) * (session.endsWith("sim") ? 1 : 4)) /
+      1000;
+    if (!busy && carry >= 1) {
+      if (end >= data.count) playing = false;
+      else end = Math.min(data.count, end + Math.floor(carry));
+      carry %= 1;
+    }
+  } else carry = 0;
+  poll();
+}, 500);

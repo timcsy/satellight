@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><link rel="icon" href="data:," /><title>Satellight · 地面站</title
+  ><link rel="stylesheet" href="/style.css" />
+  <header>
+    <strong
+      ><svg viewBox="0 0 40 40" width="36">
+        <circle cx="20" cy="20" r="8" fill="#6ff0ce" />
+        <ellipse
+          cx="20"
+          cy="20"
+          rx="20"
+          ry="7"
+          stroke="#fff"
+          fill="none"
+          transform="rotate(-36 20 20)"
+        /></svg
+      >Satellight</strong
+    ><span id="mode"></span>
+    <div id="health"></div>
+  </header>
+  <nav id="nav"></nav>
+  <aside id="notice" hidden></aside>
+  <main>
+    <section id="flight">
+      <div class="row">
+        <h1>飛行總覽</h1>
+        <small id="stamp"></small>
+      </div>
+      <div class="tiles" id="summary"></div>
+      <div class="split">
+        <article class="mapbox">
+          <div class="row">
+            <h2>飛行軌跡</h2>
+            <select id="region">
+              <option>NCKU</option>
+              <option>Tainan</option></select
+            ><select id="zoom"></select
+            ><button id="follow">跟隨</button><button id="home">置中</button>
+          </div>
+          <div class="map">
+            <canvas id="map"></canvas><span id="outside"></span
+            ><small>© OpenStreetMap contributors · 離線</small>
+          </div>
+          <div class="row">
+            <select id="reference"></select>
+            <div id="location"></div>
+          </div>
+        </article>
+        <article>
+          <h2>導航資訊</h2>
+          <div id="fix"></div>
+          <h2>酬載姿態</h2>
+          <div class="attitude">
+            <div id="sat"><i></i><i></i><i></i></div>
+          </div>
+          <div id="att"></div>
+        </article>
+      </div>
+    </section>
+    <section id="science" hidden>
+      <h1>光場與環境</h1>
+      <article id="light"></article>
+      <div class="tiles" id="env"></div>
+      <article id="imu"></article>
+    </section>
+    <section id="power" hidden>
+      <h1>供電與自訂監控</h1>
+      <div class="tiles" id="rails"></div>
+      <div id="custom"></div>
+      <article>
+        <h2>自訂欄位</h2>
+        <p>
+          從二進位 payload 讀取，位移從 0 起算，小端序。感測器 ID
+          比對首位元組，−1 表示不限。批次資料請指定固定位置。
+        </p>
+        <form id="field" class="row"></form>
+        <div id="fieldList"></div>
+      </article>
+    </section>
+    <section id="link" hidden>
+      <h1>鏈路診斷</h1>
+      <div class="tiles" id="quality"></div>
+      <article id="packets"></article>
+      <article>
+        <h2>近期事件 · 整場任務</h2>
+        <div id="events"></div>
+      </article>
+    </section>
+    <section id="archive" hidden>
+      <h1>任務檔案</h1>
+      <article>
+        <div class="row">
+          <select id="sessions"></select
+          ><button id="load">載入回放</button
+          ><button id="refresh">重新整理</button>
+        </div>
+        <p id="sessionName"></p>
+        <div id="downloads" class="row"></div>
+      </article>
+    </section>
+    <section id="settings" hidden>
+      <h1>接收與測試</h1>
+      <article>
+        <h2>模擬飛行</h2>
+        <div class="row">
+          <button id="new">新模擬任務</button
+          ><select id="scene"></select
+          ><button id="pause">暫停</button><button id="step">單步</button
+          ><select id="speed"></select>
+        </div>
+      </article>
+      <article>
+        <h2>實體串口 · 8N1</h2>
+        <div class="row">
+          <select id="ports"></select
+          ><button id="scan">掃描</button
+          ><label>鮑率<input id="baud" type="number" /></label
+          ><button id="connect">連線並錄製</button
+          ><button id="stop">停止接收</button>
+        </div>
+        <p>切換來源會結束本次錄製。串口僅接收，斷線後每兩秒重試。</p>
+      </article>
+      <article>
+        <h2>任務設定</h2>
+        <div class="row">
+          <label>分檔大小 B<input id="limit" type="number" /></label
+          ><label>分檔秒數<input id="seconds" type="number" /></label>
+        </div>
+        <h2>參考點 · 名稱、緯度、經度、高度 m</h2>
+        <div id="points"></div>
+        <button id="save">儲存設定</button
+        ><small> 分檔及串口設定於新任務生效</small>
+      </article>
+      <article>
+        <h2>地面指令演練 · 永不發射</h2>
+        <div class="row">
+          <select id="cmd"></select
+          ><button id="dry">記錄模擬指令</button
+          ><input type="file" id="batch" accept=".txt" /><button id="dryBatch">
+            模擬指令檔
+          </button>
+        </div>
+        <p>純文字每行一個指令代號。僅在模擬任務記錄，不連接硬體。</p>
+      </article>
+    </section>
+    <article id="trend">
+      <div class="row">
+        <h2>數據趨勢</h2>
+        <select id="channel"></select
+        ><select id="window">
+          <option>60</option>
+          <option>120</option>
+          <option>240</option></select
+        ><small>筆</small><output id="range"></output>
+      </div>
+      <canvas id="chart"></canvas>
+    </article>
+  </main>
+  <footer>
+    <button id="play">▶ 回放</button
+    ><select id="rate"></select
+    ><input type="range" id="time" min="1" max="1" value="1" /><small
+      id="cursor"
+    ></small
+    ><button id="live">回到即時</button>
+  </footer>
+  <div id="toast" hidden></div>
+  <script src="/app.js"></script>
+</html>
