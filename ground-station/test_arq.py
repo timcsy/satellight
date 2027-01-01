@@ -179,7 +179,7 @@ def measure(dest, src, cases, modes=(7, 23)):
                 "abandoned": gaveup,
                 "gps_p95_ms": delay,
             }
-            if 55 in modes or 119 in modes:
+            if any(m & 32 for m in modes):
                 from telemetry import Decoder
 
                 display = Decoder(True)
@@ -218,12 +218,18 @@ def measure(dest, src, cases, modes=(7, 23)):
                     (dest / f"rx-{reverse}-{mode}.bin").write_bytes(wire)
                     if mode == max(modes):
                         shutil.copy(dest / "link.csv", dest / f"link-{reverse}.csv")
-            if 119 in modes:
+            if any(m & 64 for m in modes):
                 cost = dest / "cost.csv"
-                repeated, packets = map(int, cost.read_text().split(","))
+                repeated, packets, reads = map(int, cost.read_text().split(","))
                 cost.unlink()
                 row.update(repeated_B=repeated, packets=packets)
                 assert 0 <= repeated <= tx and packets > 0
+            if any(m & 128 for m in modes):
+                row.update(
+                    sd_reads=reads,
+                    systematic=stats["systematic"],
+                    fountain=stats["fountain"],
+                )
             rows.append(row)
             if (rate, loss, gap, reverse, seed) == (768, 10, 20, 0, 1):
                 (dest / f"case-{mode}.bin").write_bytes(wire)
@@ -232,8 +238,8 @@ def measure(dest, src, cases, modes=(7, 23)):
     return rows
 
 
-def run(dest, hybrid=False, adaptive=False, validation=False):
-    adaptive = adaptive or validation
+def run(dest, hybrid=False, adaptive=False, validation=False, fountain=False):
+    adaptive = adaptive or validation or fountain
     hybrid = hybrid or adaptive
     src = replay.prepare(dest)
     cases = [
@@ -261,6 +267,8 @@ def run(dest, hybrid=False, adaptive=False, validation=False):
             for seed in range(4, 14)
         ]
     modes = (55, 119) if adaptive else (23, 55) if hybrid else (7, 23)
+    if fountain:
+        modes = (119, 247, 503) if validation else (119, 247)
     rows = measure(dest, src, cases, modes)
     groups = defaultdict(list)
     for r in rows:
@@ -345,4 +353,5 @@ if __name__ == "__main__":
         "--hybrid" in sys.argv,
         "--adaptive" in sys.argv,
         "--validation" in sys.argv,
+        "--fountain" in sys.argv,
     )

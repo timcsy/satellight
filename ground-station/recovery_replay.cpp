@@ -11,9 +11,10 @@
 #endif
 using namespace SateLink;
 struct Journal {
+  unsigned reads=0;
   FILE *fp=tmpfile();
   bool seek(uint32_t p){return !fseek(fp,p,SEEK_SET);}
-  int read(uint8_t *b,int n){return fread(b,1,n,fp);}
+  int read(uint8_t *b,int n){++reads;return fread(b,1,n,fp);}
   size_t write(const uint8_t *p,size_t n){return fwrite(p,1,n,fp);}
   ~Journal(){fclose(fp);}
 };
@@ -35,6 +36,13 @@ struct Radio {
       std::vector<uint8_t> key(b+4,b+9);
       key.insert(key.end(),b+13,b+19+recovery::get(b+17,2));
       if(!attempted.insert(key).second)repeated+=n;
+    }
+    if(p[3]==236){
+      if(!p[24]){
+        std::vector<uint8_t> key(p+4,p+9);
+        key.insert(key.end(),p+29,p+n-4);
+        if(!attempted.insert(key).second)repeated+=n;
+      }else parity+=n;
     }
     if(p[3]==232)manifests+=n;
     if(p[3]==234 || p[3]==235)back+=n;
@@ -65,7 +73,10 @@ int main(int argc,char **argv){
   RecoveryLink<Journal,16> enhanced(journal,1,384,2048,true);
   enhanced.fec=mode&1;enhanced.redundancy=mode&2;enhanced.replay=mode&4;enhanced.repeatMotion=mode&2;
   enhanced.selective=mode&16;
-  if(mode&64)enhanced.enableAdaptive();
+  Fountain fountain;
+  if(mode&256)fountain.holdoffMs=90000UL;
+  if(mode&128)enhanced.enableFountain(fountain);
+  else if(mode&64)enhanced.enableAdaptive();
   else if(mode&32)enhanced.enableHybrid();
   Downlink<16,128> original(rate);
   if(r.interactive){
@@ -160,7 +171,7 @@ int main(int argc,char **argv){
     fclose(diagnostics);
     FILE *cost=fopen("cost.csv","w");
     assert(cost);
-    fprintf(cost,"%u,%u\n",r.repeated,r.packets);
+    fprintf(cost,"%u,%u,%u\n",r.repeated,r.packets,journal.reads);
     fclose(cost);
   }
   fclose(r.rx);fclose(trace);fclose(source);

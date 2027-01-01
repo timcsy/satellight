@@ -19,6 +19,7 @@ NAMES = {
     232: "EVENT_INVENTORY",
     234: "ARQ_HISTORY",
     235: "SIMPLEX_HISTORY",
+    236: "FOUNTAIN",
     sensor_stream.TYPE: "SENSOR_BATCH",
     1: "SESSION",
     16: "LIGHT",

@@ -2,6 +2,7 @@
 #include "Downlink.h"
 #include "SelectiveRepeat.h"
 #include "HybridPolicy.h"
+#include "Fountain.h"
 
 namespace SateLink {
 namespace recovery {
@@ -91,6 +92,7 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
   uint8_t turn_=0;
   bool bad_=false;
   // Separate SD cursor: never consume selective-ACK state in blind mode.
+  Fountain *code_=nullptr;
   Window blind_[6];
   uint8_t blindCount_=0,blindLength_=0;
   uint32_t blindCursor_=0;
@@ -99,8 +101,11 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
   bool conserving() const {return adaptive_ && hybrid.fallback;}
   // No return path: rely on local queue pressure and last known deficit.
   bool urgent() const {return blindCount_>1 || hybrid.safeRate<320;}
+  uint32_t holdoff() const {
+    return code_ ? (code_->holdoffMs<25000UL ? 25000UL : code_->holdoffMs) : 60000UL;
+  }
   bool protecting() const {
-    return blindCount_ && (urgent() || now_-blind_[0].start>=60000UL);
+    return blindCount_ && (urgent() || now_-blind_[0].start>=holdoff());
   }
   bool fastCopy() const {
     return conserving() && copyLen_ && traffic(copy_,copyLen_)==Fix &&
@@ -110,21 +115,38 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
   uint32_t gpsCredit_=0,lastEmission_=0;
   bool gpsPayment_=false;
   void nextBlind(){
-    if(!blindSecond_ && repeatMotion)blindSecond_=true;
+    if(!blindSecond_ && repeatMotion && !code_)blindSecond_=true;
     else {
       blindSecond_=false;--blindCount_;
       memmove(blind_,blind_+1,blindCount_*sizeof(Window));
     }
     blindCursor_=0;
   }
+  bool motion() const {
+    return recovery::get(historical_+13)-blind_[0].start<=20500UL && historical_[4]==1 && (historical_[19]==4 || historical_[19]==5);
+  }
+  void finishWindow(){
+    if(code_ && code_->count)code_->closing=true;
+    else nextBlind();
+  }
   void blindLoad(){
     if(!blindCount_ || blindLength_ || bad_)return;
     Window &w=blind_[0];
     if(now_-w.start<25000UL)return;
     // Separate the live and replay passes across a possible long outage.
-    if(adaptive_ && !urgent() && now_-w.start<60000UL)return;
+    if(adaptive_ && !urgent() && now_-w.start<holdoff())return;
+    if(code_ && (code_->closing || code_->count==Fountain::width)){
+      Fountain &c=*code_;
+      if(!c.limit){
+        c.limit=(c.count*(urgent()?7:hybrid.deficit>=24?14:12)+15)/16;
+        c.beginRows();
+      }
+      if(c.column<c.count && readSlot(c.slots[c.column]))
+        c.mix(historical_+9,historyLen_-9);
+      return;
+    }
     if(blindCursor_<w.first)blindCursor_=w.first;
-    if(blindCursor_>=records_){nextBlind();return;}
+    if(blindCursor_>=records_){finishWindow();return;}
     if(!readSlot(blindCursor_++))return;
     uint32_t t=recovery::get(historical_+13);
     if(t-w.start<=w.end-w.start){
@@ -132,7 +154,7 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
       // Tail accommodates delayed GPS batches. Repeat only core motion.
       if(adaptive_ && blindSecond_ && t-w.start>20500UL)return;
       blindLength_=historyLen_;
-    } else if(t-w.end<0x80000000UL)nextBlind();
+    } else if(t-w.end<0x80000000UL)finishWindow();
   }
   void resumeSelective(){
     // A partially loaded blind slot must not alias the next SD read.
@@ -262,7 +284,7 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
     }
     credit_-=cost;
     if(hybrid.enabled){hybrid.sent+=n;lastEmission_=now_;}
-    if(!check && fec && (group_ || !conserving() || hybrid.deficit>=18 || protecting())) {
+    if(!check && fec && (group_ || !conserving() || hybrid.deficit>=18 || (!code_ && protecting()))) {
       if(!group_)block_=hybrid.groupSize();
       for(uint8_t i=0;i<n;++i) parity_[i]^=b[i];
       if(n>longest_) longest_=n;
@@ -304,10 +326,14 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
     enableHybrid(simplexRate,gpsBytesPerSec);
     adaptive_=true;
   }
+  void enableFountain(Fountain &encoder,uint16_t rate=384,uint16_t gps=32){
+    enableAdaptive(rate,gps);
+    code_=&encoder;
+  }
   uint16_t budget() const {
     if(!hybrid.fallback)return estimate.rate;
     if(conserving() && !protecting() && !urgent() && hybrid.deficit<24)
-      return hybrid.safeRate-hybrid.safeRate/6;
+      return hybrid.safeRate-hybrid.safeRate/(code_?4:6);
     return hybrid.safeRate;
   }
   SelectiveRepeat arq;
@@ -378,6 +404,7 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
       else if(selective){
         inventory();
         if(!count_ && !arq.pages[0].count && !arq.pages[1].count){
+          if(code_ && code_->count)code_->reset();
           blindCount_=0;blindSecond_=false;blindCursor_=0;
         }
       } else load();
@@ -427,12 +454,37 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
       }
     }
     if(conserving() && copyLen_ && traffic(copy_,copyLen_)==Fix){
-      if(!fastCopy() || (hybrid.deficit<24 && protecting() && now_-lastBackup_<6500))copyLen_=0;
+      if(!fastCopy() || (!code_ && hybrid.deficit<24 && protecting() && now_-lastBackup_<6500))copyLen_=0;
       else if(now_-copyAt_>=250 && !urgent()){
         if(room<copyLen_+22)return false;
         uint8_t n=copyLen_;copyLen_=0;
         lastBackup_=now_;
         return extra(radio,0xe5,3,copy_,n);
+      }
+    }
+    if(hybrid.fallback && code_ && (turn_>=1 || !live_.pending())){
+      using namespace SatellightText::detail;
+      Fountain &c=*code_;
+      bool repair=c.limit && c.column==c.count;
+      if(repair || (blindLength_ && motion())){
+        uint8_t n=repair ? c.size : blindLength_-9;
+        if(room<n+27)return false;
+        uint8_t b[146]={'S','L',1,0xec,1};
+        put(b+5,flight_,4);put(b+13,now_,4);put(b+17,n+6,2);
+        put(b+19,c.generation,4);
+        b[23]=repair ? c.row : c.count;
+        b[24]=repair ? c.count : 0;
+        memcpy(b+25,repair ? c.sum[c.row%4] : historical_+9,n);
+        if(!repair){
+          c.slots[c.count++]=blindCursor_-1;
+          blindLength_=0;
+        } else if(++c.row==c.limit){
+          bool done=c.closing;
+          c.reset();
+          if(done)nextBlind();
+        } else if(!(c.row%4))c.beginRows();
+        ++blindFrames;turn_=0;
+        return emit(radio,b,n+27);
       }
     }
     if(hybrid.fallback && blindLength_ && (turn_>=1 || !live_.pending())){

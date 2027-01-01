@@ -53,11 +53,17 @@ jobs:
           arduino-cli compile --fqbn arduino:avr:mega --library "$PWD/flight/SateLink" \
             --build-property "compiler.cpp.extra_flags=-DSATELINK_ADAPTIVE=1" flight/SateLink/examples/EventRecovery
 
+      - name: Compile fountain recovery
+        run: |
+          arduino-cli compile --fqbn arduino:avr:mega --library "$PWD/flight/SateLink" \
+            --build-property "compiler.cpp.extra_flags=-DSATELINK_FOUNTAIN=1" flight/SateLink/examples/EventRecovery
+
       - name: Verify AVR output with the station decoder
         run: |
           sudo apt-get update
           sudo apt-get install -y simavr
           python3 -B flight/verify_avr.py
+          python3 -B flight/fountain_bench.py
           python3 -B flight/compression_bench.py "$RUNNER_TEMP/compression.csv"
           python3 -B flight/sensor_bench.py
 
@@ -94,6 +100,12 @@ jobs:
       - name: Compare adaptive simplex airtime and delivery
         if: runner.os == 'Linux'
         run: python -B ground-station/test_arq.py "$RUNNER_TEMP/adaptive" --adaptive
+
+      - name: Compare fountain delivery and longer outages
+        if: runner.os == 'Linux'
+        run: |
+          python -B ground-station/test_arq.py "$RUNNER_TEMP/fountain" --fountain
+          python -B ground-station/test_arq.py "$RUNNER_TEMP/fountain-validation" --fountain --validation
 
       - name: Exercise dashboard with local map fixtures
         if: runner.os == 'Linux'

@@ -5,12 +5,14 @@ import struct
 from binascii import crc_hqx
 from collections import Counter
 
+import fountain
 import sensor_stream as ss
 from receiver import HEADER, SYNC, Frame
 
 COPY, PARITY, REPORT = 229, 230, 231
 INVENTORY, SELECT, HISTORICAL = 232, 233, 234
 BLIND = 235
+FOUNTAIN = 236
 MASK = 0xFFFFFFFF
 
 
@@ -96,6 +98,25 @@ def repair(parity, index):
     return f
 
 
+def decode_symbols(groups, packet):
+    key, row, count, body = fountain.symbol(packet)
+    if key not in groups:
+        if len(groups) >= 256:
+            del groups[next(iter(groups))]
+        groups[key] = fountain.Generation()
+    g = groups[key]
+    for j, data in g.add(row, count, body):
+        n = 12 + int.from_bytes(data[8:10], "little")
+        if n > 119 or any(data[n:]):
+            raise ValueError("symbol padding")
+        prefix = struct.pack("<2sBBBI", SYNC, 1, ss.TYPE, 1, packet.flight_id)
+        f = checked(prefix + data[:n], packet.flight_id)
+        if f.payload[:1] not in (b"\x04", b"\x05"):
+            raise ValueError("sensor")
+        ss.unpack(f.payload, f.uptime_ms)
+        yield f, ("systematic" if j in g.direct else "fountain")
+
+
 def rebuild(frames):
     index = {}
     stats = Counter()
@@ -120,11 +141,25 @@ def rebuild(frames):
     # Prefer a direct observation, then a repair or a redundant copy, then SD.
     records = {}
     origins = {}
-    for key, packet in index.items():
+    groups = {}
+
+    def observations():
+        for key, packet in index.items():
+            if packet.kind == FOUNTAIN:
+                try:
+                    for item in decode_symbols(groups, packet):
+                        stats[item[1]] += 1
+                        yield key, packet, item
+                except ValueError:
+                    stats["malformed"] += 1
+            else:
+                yield key, packet, None
+
+    for key, packet, decoded in observations():
         if packet.kind in (PARITY, INVENTORY, SELECT):
             continue
         try:
-            f, mode = unwrap(packet)
+            f, mode = decoded or unwrap(packet)
             rank = {
                 "live": 0,
                 "redundant": 2,
@@ -132,6 +167,8 @@ def rebuild(frames):
                 "replay": 4,
                 "arq": 4,
                 "simplex": 4,
+                "systematic": 4,
+                "fountain": 4,
             }[mode] + int(key in recovered)
             if key in recovered:
                 mode = "fec+" + mode
@@ -300,9 +337,14 @@ class SelectiveFeedback:
         self.pages = {}
         self.seen = {}
         self.index = {}
+        self.groups = {}
         self.stats = Counter()
 
     def _content(self, f):
+        if f.kind == FOUNTAIN:
+            for source, _ in decode_symbols(self.groups, f):
+                self._content(source)
+            return
         if f.kind == INVENTORY:
             page, keys = inventory(f)
             key = f.flight_id, page
