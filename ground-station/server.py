@@ -12,7 +12,6 @@ from urllib.parse import parse_qs, urlsplit
 
 import sensor_stream
 import archive
-import lab
 import br_export
 from station import Station, ports
 
@@ -147,22 +146,18 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if (
-            self.path not in ("/control", "/binary", "/legacy", "/lab")
+            self.path not in ("/control", "/binary", "/legacy")
             or self.headers.get("Origin") != "http://" + self.server.host
             or self.headers.get("Content-Type")
             != (
                 "application/json"
-                if self.path in ("/control", "/lab")
+                if self.path == "/control"
                 else "application/octet-stream"
             )
         ):
             return self.send({}, code=403)
         try:
             n = int(self.headers["Content-Length"])
-            if self.path == "/lab":
-                if not 0 < n <= 8192:
-                    raise ValueError("實驗設定過長")
-                return self.send(lab.simulate(json.loads(self.rfile.read(n))))
             if self.path != "/control":
                 if not 0 < n <= 64 * 1024 * 1024:
                     raise ValueError("請選擇 1 byte 至 64 MiB 檔案")
@@ -201,8 +196,6 @@ class Handler(BaseHTTPRequestHandler):
             "/lesson.html",
             "/lesson.js",
             "/lesson.json",
-            "/lab.html",
-            "/lab.js",
         ]:
             file = BASE / "web" / (path[1:] or "index.html")
             return self.send(file, mimetypes.guess_type(file)[0] + "; charset=utf-8")

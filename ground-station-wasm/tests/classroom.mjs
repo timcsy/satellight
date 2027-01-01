@@ -50,7 +50,7 @@ try {
     await p.waitForURL(url("Satellight/index.html"));
     await p.waitForSelector("#nav button");
     assert.equal(await p.locator("video, #exercise, #sketch").count(), 0);
-    assert.equal(await p.locator('a[href="lab.html"]').count(), 1);
+    assert.equal(await p.locator('a[href="lab.html"]').count(), 0);
   }
   await p.goto(url("SateLink.html"));
   assert.equal(await p.locator("#baud").inputValue(), "115200");

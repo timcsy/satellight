@@ -24,8 +24,8 @@ assert.doesNotMatch(list(core + "dist/SateLink.zip"), app);
 assert.match(list("dist/SateLink.zip"), /src\/Workshop.h/);
 for (const zip of ["Satellight-Classroom", "Satellight-Offline"]) {
   const entries = list("dist/" + zip + ".zip");
-  assert.match(entries, /Satellight\/lab.html/);
-  assert.doesNotMatch(entries, /lesson\.html|workshop\.html|media\/|\.mp4/);
+  assert.match(entries, /Satellight\/index.html/);
+  assert.doesNotMatch(entries, /lab\.html|lesson\.html|workshop\.html|media\/|\.mp4/);
 }
 console.log("Dependency and package boundaries OK");
 execFileSync("c++", [

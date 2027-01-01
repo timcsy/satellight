@@ -24,9 +24,9 @@ def check(browser, origin):
         ),
     )
     from telemetry import packet
-    from verify_lab import check_lab
-
-    check_lab(page, origin)
+    page.goto(origin)
+    assert not page.locator('a[href="/lab.html"]').count()
+    assert not page.request.get(origin + "/lab.html").ok
 
     page.goto(origin + "/lesson.html")
     page.fill("#line", "$Temp,27.5")

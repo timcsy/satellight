@@ -9,7 +9,6 @@ Arduino IDE 請只安裝本包的 SateLink.zip。通用版標頭 SENSOR，任務
 | USB 檢查與溫度接收 | SateLink.html，選 Teensy 4.1 的 USB Serial，保留 115200 |
 | 無線溫度接收 | SateLink.html，改選地面接收板的埠，依 UART 讀回值設定，課堂預設 9600、8N1 |
 | 飛行監控、地圖、RX 保存與重建 | Satellight/index.html。離線測試檔為同目錄的 loss.bin |
-| J／K 通訊測試與 BalloonReceiver 文字回放 | Satellight/lab.html。只用模擬資料 |
 
 RadioTemperature 讀取 U4（Pin 2，J5 留空），需 OneWire 和 DallasTemperature。
 USB 始終輸出文字，BINARY_MODE 只影響 Serial2（RX2 腳 7、TX2 腳 8）。

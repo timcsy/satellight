@@ -48,13 +48,6 @@ for (const [page, js] of Object.entries({
     read("controller.js"),
     read("app.js"),
   ],
-  lab: [
-    bridge,
-    read("experiment.js"),
-    read("lab.js"),
-    "const replayData=" + read("replay.json") + ";",
-    read("replay.js"),
-  ],
   workshop: [
     "const el = (id) => document.getElementById(id);",
     "const questions=" + fs.readFileSync("teacher/workshop.json", "utf8") + ";",
