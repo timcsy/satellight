@@ -56,6 +56,17 @@ void setup() {
     Telemetry.println(raw/100.0f,2);
   }
   rf.dump();
+  SateLink::Compression choices[]={PACKED_DELTA,DELTA_OF_DELTA,AUTO};
+  for (SateLink::Compression choice:choices) {
+    Telemetry.begin(rf,true);
+    Telemetry.setCompression(choice,2000);
+    Telemetry.setKeyframeInterval(16);
+    noInterrupts();
+    for (int j=0;j<16;j++)
+      Telemetry.printf("SECEP,%lu,TEMP,%.2f",j+1,26+j*0.05);
+    interrupts();
+    rf.dump();
+  }
   Serial.flush();
 }
 void loop(){}
@@ -111,7 +122,7 @@ def check(lib):
             rb"DATA=([\dA-F]+) END", re.sub(rb"\x1b\[[0-9;]*m|[\r\n]", b"", data)
         )
     ]
-    assert len(rows) == 5, data
+    assert len(rows) == 8, data
     ids = [0, 9, 10, 65535, 65536, 4294967295]
     assert (
         rows[0]
@@ -133,6 +144,14 @@ def check(lib):
     assert [
         value for r in frames[-2:] for _, value in unpack(r.payload, r.uptime_ms)[1]
     ] == [2000, 2001, 1999, 100, 1234, 3000]
+    for wire, mode in zip(rows[5:], (1, 2, 2), strict=True):
+        (f,) = reader.feed(wire, eof=True)
+        assert f.kind == 0xE3 and f.payload[2] == mode
+        assert unpack(f.payload, f.uptime_ms, f.kind) == (
+            18,
+            [(f.uptime_ms, 2600 + i * 5) for i in range(16)],
+        )
+    print("PASS: Telemetry packed first, second and automatic modes")
     print(
         "PASS: AVR text, USB mirror, uint32 limits, quality, int16 limits, E2 delta and absolute"
     )

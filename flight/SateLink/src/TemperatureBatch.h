@@ -1,5 +1,5 @@
 #pragma once
-#include "SatellightText.h"
+#include "PackedTemperature.h"
 
 namespace SatellightText {
 // Experimental E2. Every batch starts with a signed absolute sample.
@@ -21,8 +21,19 @@ template <uint8_t N, class Difference=Delta8> class TemperatureBatch {
   const uint16_t latency_;
   const bool compress_;
   uint32_t &next_;
+  // Refer to the optional codec only when the sketch opts in.
+  using PackFn = uint16_t (*)(uint8_t *,const uint16_t *,const int16_t *,uint8_t,Packing);
+  PackFn pack_=nullptr;
+  Packing packing_=Packing::Legacy;
  public:
   Difference difference;
+  bool setPacking(Packing mode) {
+    if (used_) return false;
+    if (mode>Packing::Auto) return false;
+    pack_=mode==Packing::Legacy ? nullptr : packed::encode;
+    packing_=mode;
+    return true;
+  }
   uint8_t pending() const { return used_; }
   TemperatureBatch(uint8_t sensor, uint32_t flight, uint32_t &next,
                    uint16_t latencyMs, bool compress = true)
@@ -39,12 +50,23 @@ template <uint8_t N, class Difference=Delta8> class TemperatureBatch {
       return temperature(samples_[0],true,sensor_,flight_,next_++,first_,f) && f.sendTo(port);
     }
     bool delta=compress_;
-    uint8_t b[26+4*(N-1)];
+    // 21 B envelope + 11 B metadata + at most 34 bits per interval.
+    uint8_t b[32+(34*(N-1)+7)/8];
     b[0]='S'; b[1]='L'; b[2]=1; b[3]=0xE2; b[4]=1;
     detail::put(b+5,flight_,4); detail::put(b+9,next_++,4);
     detail::put(b+13,first_+offsets_[n-1],4);
     b[19]=sensor_; b[20]=n; b[21]=delta;
     detail::put(b+22,uint16_t(samples_[0]),2);
+    if (pack_) {
+      uint16_t len=pack_(b+19,offsets_,samples_,n,packing_);
+      if (len) {
+        b[3]=0xE3;
+        detail::put(b+17,len,2);
+        constexpr uint16_t prefix=detail::headerCRC(0xE3,1);
+        detail::seal(b,len+19,prefix,5);
+        return port.write(b,len+21)==size_t(len+21);
+      }
+    }
     uint16_t pos=24;
     // A custom difference may decline compression. Invalid differences
     // always fall back to absolute values, never corrupt the next reading.

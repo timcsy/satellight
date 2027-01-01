@@ -189,7 +189,11 @@ def check(browser, origin):
     from telemetry import Simulator
     from test_parity import LEGACY
 
-    for mode, blob in [("legacy", LEGACY), ("binary", Simulator().tick())]:
+    # Linear E3, 16 samples, no residual bits. Confirm the dashboard uses the final reading.
+    sim = Simulator()
+    stream = sim.tick()
+    e3 = struct.pack("<BBBBBHhh", 18, 16, 2, 0, 0, 0, 2600, 2605)
+    for mode, blob in [("legacy", LEGACY), ("binary", stream + packet(227, e3, sim.seq, 0))]:
         click("#navarchive")
         page.select_option("#source", mode)
         page.set_input_files(
@@ -206,7 +210,7 @@ def check(browser, origin):
             expect(at("#outside")).to_contain_text("超出底圖")
             expect(at("#fix")).to_contain_text("12:35:19")
         else:
-            assert page.evaluate("v.TopR===14200")
+            assert page.evaluate("v.TopR===14200 && v.Tin===26.75")
         click("#live")
         page.wait_for_function('!session&&data.session.endsWith("sim")')
     page.set_viewport_size({"width": 390, "height": 844})

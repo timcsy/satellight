@@ -100,9 +100,9 @@ def select_frames(db, interval, temp_id, cal, skips):
             bucket = index
         # The legacy lesson uses the final reading at the frame timestamp.
         # temperature_batch.py exports every individual reading and timestamp.
-        if k == temperature_batch.TYPE:
+        if k in temperature_batch.TYPES:
             try:
-                sensor, readings = temperature_batch.unpack(blob, ms)
+                sensor, readings = temperature_batch.unpack(blob, ms, k)
             except ValueError:
                 skips["invalid_batch"] += 1
                 continue
@@ -194,6 +194,8 @@ def render(db, name, cfg, interval=1, temp_id=18, port_index=0):
         source=name,
         simulated=sim,
         derived=True,
+        temperature_reduction="E2/E3: final sample of each batch, then last reading per interval",
+        source_units="centi_C; text output in C",
         timezone="UTC+08:00",
         start_local=stamp,
         interval_s=interval,
@@ -225,7 +227,7 @@ def render(db, name, cfg, interval=1, temp_id=18, port_index=0):
                 else "由任務紀錄降採樣產生，非原始接收檔。"
             )
             + f"""
-每 {interval} 秒取各類最後一筆；溫度為 {TEMP_IDS[temp_id]}。
+溫度批次 E2/E3 只取批末值。每 {interval} 秒取各類最後一筆；溫度為 {TEMP_IDS[temp_id]}。
 有效筆數：{dict(counts)}。略過：{dict(skips)}。
 回放用 {rxfile}。BR 分段是同一串資料，不要重複傳送。
 GPGGA 分檔依原程式補空欄，並保留原 checksum，不用作 NMEA 來源。

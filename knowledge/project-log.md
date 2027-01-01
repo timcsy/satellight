@@ -334,3 +334,15 @@ Python 接收器驗證輸出。這一版未上傳 GitHub 或在 Teensy、E220 �
 本機 41 項單元測試通過，含 15000 次選樣與舊規則對照；解壓 ZIP 後七個範例兩種
 旗標共 14 次編譯通過。新增 verify_avr.py，以 simavr 驗證 USB、大小序號、
 正負邊界、NA、差分與完整值的地面解碼。已加入 CI，未推送、未驗證實體電台或 Teensy。
+
+## 2027-01-01 17:39 SateLink 0.5 教師版模擬
+
+README 與 AGENTS 納入科學資料保真，保留學生手算、比較和自行選擇壓縮策略的路徑。
+三路模擬溫度 5403 筆，以 C++ 實際發送端比較兩種批長和四項策略，
+Python 全量解碼一致。詳細數字、界限及重現指令見[驗收報告](compression-results.md)。
+原始與衍生檔位於 ~/Satellight-Missions/SateLink-0.5.0-simulation.zip。
+
+首次 AVR 驗證程式未限定 Compression 命名空間，補上 SateLink:: 後重跑成功。
+舊 DELTA 範例初版連入額外編碼器，改用選用的函式指標後二進位範例為 8238 B。
+本機 46 項測試、Chrome 端到端含 E3 匯入、解壓後八例各兩次 Uno 編譯、
+simavr 三種新策略及既有格式均通過。已加 CI 步驟，未推送遠端或做實體飛行驗證。

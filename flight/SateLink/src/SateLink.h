@@ -6,7 +6,7 @@
 
 namespace SateLink {
 using namespace SatellightText;
-enum Compression { OFF, DELTA };
+enum Compression { OFF, DELTA, PACKED_DELTA, DELTA_OF_DELTA, AUTO };
 
 // A single bound channel. Use FastPrint directly for custom/multiple streams.
 class Channel {
@@ -185,13 +185,16 @@ class Channel {
     key_=n; return true;
   }
   // Configure before sending. Storage is linked only when this option is used.
-  bool setCompression(Compression mode,uint16_t maxWaitMs=500) {
-    if (!out_ || open_ || last_!=Pending || (mode!=OFF && mode!=DELTA)) return false;
+  inline __attribute__((always_inline)) bool setCompression(Compression mode,uint16_t maxWaitMs=500) {
+    if (!out_ || open_ || last_!=Pending || (mode<OFF || mode>AUTO)) return false;
     if (mode==OFF) { if(queue_) send_=single<Print>; queue_=nullptr; drain_=nullptr; return true; }
     if (!binary_) return false;
     alignas(Queue) static uint8_t storage[sizeof(Queue)];
     send_=queued; drain_=drain;
     queue_=new (storage) Queue(sensor_,flight_,next_,maxWaitMs);
+    if (mode==PACKED_DELTA) queue_->batch.setPacking(Packing::First);
+    if (mode==DELTA_OF_DELTA) queue_->batch.setPacking(Packing::Second);
+    if (mode==AUTO) queue_->batch.setPacking(Packing::Auto);
     return true;
   }
   bool poll() { return !drain_ || drain_(*this,false); }
@@ -240,3 +243,6 @@ class Channel {
 }
 using SateLink::DELTA;
 static SateLink::Channel &Telemetry=SateLink::Channel::instance();
+using SateLink::PACKED_DELTA;
+using SateLink::DELTA_OF_DELTA;
+using SateLink::AUTO;
