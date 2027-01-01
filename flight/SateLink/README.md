@@ -181,3 +181,28 @@ SateLink::SensorStream<SateLink::Pressure, 8> baro(17, 1, seq, 4, AUTO, 2000);
 flush 失敗會保留批次。缺測傳 flags=4，佔位值不可當有效觀測。
 用小批次降低延遲與 SRAM 需求，Uno 不宜把所有通道同時開到 24 筆。
 範例只產生合成值，沒有操作實體感測器。E4 需要新版接收端。
+
+## 0.7 飛行端錄存與優先傳送
+
+AdaptiveRadio 是選修範例，使用 Mega 2560、Arduino SD 1.3.0、CS 10、
+Serial1 115200。僅用合成讀值，請先核對接線。用空白任務卡，
+若已有 RAW.BIN 或寫入報錯會亮燈停機。請先保存既有資料。
+每秒 flush 不保證突然斷電時最後一段落盤。實飛需另驗卡片延遲、供電及重啟策略。
+
+1. 先用原教材手寫文字格式與取樣流程，保留時間、來源、單位及品質。
+2. 每次取得樣本先調用 raw.record，再傳給 SensorStream.add。
+   raw.record 寫逐筆未壓縮 E4，可直接用地面站解碼。遇短寫會鎖住失敗狀態。
+   舊 v1 可另開檔用 legacy 保存完整原封包。文字請另存原始位元組。
+   另記任務 ID、來源、量程、校正及時鐘基準。採集前的量化或漏採無法復原。
+3. 以 Downlink 作為各編碼器共用的輸出埠。每輪先更新 FlightState，
+   呼叫 tick，再新增、poll 各通道，最後呼叫 send。在任務結束時 flush
+   各通道並繼續 tick 和 send 到 pending 為零，最後同步關閉 SD。
+   一個排程器限單一任務，所有下行封包都要經過它，避免序號重複。
+4. 嘗試 Downlink<16,128> 的第三參數 false 切回 FIFO，預測哪種資料會受影響。
+   bytesPerSecond 是可調的有效位元組預算，0 表示停傳。依電台量測或外部
+   回報更新，沒有自動探測通道容量。只傳入編碼器產生的完整 v1 封包。
+   128 是單包上限，較大批次請相應增加容量。檢查 omitted、expired、
+   oversized、errors。write 成功只代表已處理排程請求，無接收確認。
+5. observe 只餵可信的獨立海拔公分值，也可自行設定 phase。
+   trigger(Chute, millis()) 和 trigger(Impact, millis()) 由學生的事件判定觸發。
+   預設事件 15 秒。這些是課程示範閾值，未經飛行驗證。

@@ -4,6 +4,7 @@
 #include "FastPrint.h"
 #include "TemperatureBatch.h"
 #include "SensorStream.h"
+#include "Downlink.h"
 
 namespace SateLink {
 using namespace SatellightText;
