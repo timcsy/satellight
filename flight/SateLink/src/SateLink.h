@@ -3,10 +3,10 @@
 #include <new>
 #include "FastPrint.h"
 #include "TemperatureBatch.h"
+#include "SensorStream.h"
 
 namespace SateLink {
 using namespace SatellightText;
-enum Compression { OFF, DELTA, PACKED_DELTA, DELTA_OF_DELTA, AUTO };
 
 // A single bound channel. Use FastPrint directly for custom/multiple streams.
 class Channel {

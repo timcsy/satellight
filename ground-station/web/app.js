@@ -304,7 +304,8 @@ function update() {
     metric("外溫", "Tout", "°C") +
     metric("散熱片", "Tsink", "°C") +
     metric("相對濕度", "RH", "%") +
-    metric("氣壓", "Pa", "Pa", 0);
+    metric("氣壓", "Pa", "Pa", 0) +
+    (v.independent_msl_m == null ? "" : metric("獨立海拔", "independent_msl_m", "m", 2));
   $("imu").innerHTML = table(
     ["IMU 原始值", "X", "Y", "Z"],
     ["a", "g", "m"].map((k, i) => [
@@ -377,7 +378,7 @@ function update() {
         raw: "RX 原始檔",
         index: "接收索引",
         gps: "定位 CSV",
-        ...(data.session.endsWith("legacy") ? {} : { frames: "封包 CSV" }),
+        ...(data.session.endsWith("legacy") ? {} : { frames: "封包 CSV", sensors: "E4 逐筆 CSV" }),
         data: "感測 CSV",
         error: "錯誤 CSV",
         tx: "發送 CSV",

@@ -10,6 +10,7 @@ from collections import Counter
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
+import sensor_stream
 import temperature_batch
 from receiver import GNSS
 from telemetry import POWER
@@ -100,6 +101,14 @@ def select_frames(db, interval, temp_id, cal, skips):
             bucket = index
         # The legacy lesson uses the final reading at the frame timestamp.
         # temperature_batch.py exports every individual reading and timestamp.
+        if k == sensor_stream.TYPE:
+            try:
+                channel, _, readings = sensor_stream.unpack(blob, ms)
+            except ValueError:
+                skips["invalid_batch"] += 1
+                continue
+            if channel == 1:
+                k, blob = 32, GNSS.pack(*readings[-1][1])
         if k in temperature_batch.TYPES:
             try:
                 sensor, readings = temperature_batch.unpack(blob, ms, k)

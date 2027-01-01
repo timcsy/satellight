@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import sensor_stream
 import archive
 import lab
 import br_export
@@ -74,13 +75,21 @@ def export(db, kind):
         from receiver import Frame
 
         for t, flight, seq, ms, k, flags, data in db.execute(
-            "select * from frames where kind=32"
+            "select * from frames where kind in (32,228) order by rowid"
         ):
-            pos = Frame(k, flags, flight, seq, ms, data).position()
-            writer.writerow(
-                [t, flight, seq, ms]
-                + (list(pos.values()) if pos else ["", "", "", "", 0, "", ""])
-            )
+            try:
+                for f in sensor_stream.gps_frames(Frame(k, flags, flight, seq, ms, data)):
+                    pos = f.position()
+                    writer.writerow(
+                        [t, flight, seq, f.uptime_ms]
+                        + (list(pos.values()) if pos else ["", "", "", "", 0, "", ""])
+                    )
+            except ValueError:
+                continue
+    elif kind == "sensors":
+        from receiver import Frame
+        rows = db.execute("select kind,flags,flight,seq,ms,payload from frames where kind=228 order by rowid")
+        sensor_stream.export((Frame(*row) for row in rows), buf)
     elif kind == "data":
         writer.writerow(["unix", "channel", "value", "received"])
         for t, s in db.execute("select t,s from samples"):

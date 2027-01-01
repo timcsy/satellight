@@ -160,3 +160,24 @@ AUTO 比較基準為內建 Delta8；使用自訂差分時如要沿用原策略�
 先算 16 筆固定間隔的等差數列需要幾個差值位元，改成帶雜訊再比較。
 位元打包保存輸入的整數與毫秒間隔。浮點轉定點、選樣和未收到的封包不能由它復原。
 實際感測器原始值與校正參數請另存，庫本身不執行 SD 寫入。
+
+## 0.6 多感測器實驗
+
+先手寫原本的文字欄位，標記時間和單位，預測哪些欄位適合一階或二階。
+再開啟 MultiSensor 範例，比較 OFF、PACKED_DELTA、DELTA_OF_DELTA、AUTO。
+E4 的 OFF 仍會組批，DELTA 與 PACKED_DELTA 都選一階。舊溫度 API 保持原樣。
+
+~~~cpp
+uint32_t seq = 0;
+SateLink::SensorStream<SateLink::Pressure, 8> baro(17, 1, seq, 4, AUTO, 2000);
+~~~
+
+參數依序為來源、任務、共用序號、整數 Hz、策略、批次逾時毫秒。
+同一任務的所有通道共用序號，溫度可用 TemperatureBatch 傳入同一變數。
+每圈讀取一次 millis()，在 baro.due(t) 為真時取得新讀值並另存原始檔，
+再呼叫 baro.add(Serial, t, {pa})。自訂取樣可略過 due，add 不會再限頻。
+有效頻率 1–1000 Hz，逾時呼叫只取當前一筆。每圈呼叫 baro.poll(Serial, t)，
+結束呼叫 baro.flush(Serial)。實飛應檢查回傳值，短寫時停止新增並核對原始檔，
+flush 失敗會保留批次。缺測傳 flags=4，佔位值不可當有效觀測。
+用小批次降低延遲與 SRAM 需求，Uno 不宜把所有通道同時開到 24 筆。
+範例只產生合成值，沒有操作實體感測器。E4 需要新版接收端。

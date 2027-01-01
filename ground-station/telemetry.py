@@ -5,13 +5,15 @@ import struct
 from binascii import crc_hqx
 from collections import Counter
 
+import sensor_stream
 import temperature_batch
-from receiver import GNSS, HEADER, SYNC
+from receiver import Frame, GNSS, HEADER, SYNC
 
 POWER = ["VepsG", "Vbatt", "Vsolar", "TS", "3V3", "5V", "3V3efuse"]
 TEMPS = ["Tin", "Tout", "Tsink"]
 FACES = ["Top", "Bottom", "A", "B", "C"]
 NAMES = {
+    sensor_stream.TYPE: "SENSOR_BATCH",
     1: "SESSION",
     16: "LIGHT",
     32: "GNSS",
@@ -179,7 +181,7 @@ class Decoder:
         self.fresh[str(k)] = now if f.flags & 7 == 1 else None
         if f.flags & 6 or not f.flags & 1:
             self.stats["invalid"] += 1
-            if k == 32:
+            if k == 32 or (k == sensor_stream.TYPE and f.payload[:1] == b"\x01"):
                 self.values["fix"] = 0
             return
         try:
@@ -187,7 +189,7 @@ class Decoder:
         except (struct.error, ValueError, IndexError):
             self.fresh[str(k)]=None
             self.stats["malformed"] += 1
-            if k == 32:
+            if k == 32 or (k == sensor_stream.TYPE and f.payload[:1] == b"\x01"):
                 self.values["fix"] = 0
             return
         self.values.update(changes)
@@ -196,6 +198,17 @@ class Decoder:
     def parse(self, f):
         k, p = f.kind, f.payload
         out = {}
+        if k == sensor_stream.TYPE:
+            channel, _, rows = sensor_stream.unpack(p, f.uptime_ms)
+            v = rows[-1][1]
+            if channel == 1:
+                return self.parse(Frame(32, f.flags, f.flight_id, f.sequence, f.uptime_ms, GNSS.pack(*v)))
+            if channel == 2:
+                return {"independent_msl_m": v[0] / 100}
+            if channel == 3:
+                return {"Pa": v[0]}
+            prefix = "a" if channel == 4 else "g"
+            return {prefix + axis: x for axis, x in zip("xyz", v)}
         if k == 32:
             GNSS.unpack(p)
             return dict(f.position() or {}, fix=int(bool(f.position())))
