@@ -8,6 +8,8 @@ from pathlib import Path
 SKETCH = r"""
 #include <Fountain.h>
 SateLink::Fountain code;
+SateLink::SlidingFountain sliding;
+volatile uint16_t selected=0;
 uint8_t input[119];
 void setup(){
   Serial.begin(115200);
@@ -25,6 +27,24 @@ void setup(){
     Serial.print(elapsed);Serial.print(" ");Serial.print(sizeof code);
     Serial.print(" ");Serial.print(code.sum[3][n-1]);Serial.println(" END");
     Serial.flush();
+    for(uint8_t i=0;i<192;i++)sliding.remember(100+i*2);
+    start=micros();
+    sliding.prepare(false);
+    uint16_t reads=0;
+    do {
+      while(sliding.column<sliding.count){
+        selected=sliding.slot();
+        input[0]=uint8_t(selected);
+        sliding.mix(input,n);
+        ++reads;
+      }
+    } while(sliding.slide());
+    elapsed=micros()-start;
+    Serial.print("SLIDE ");Serial.print(n);Serial.print(" ");
+    Serial.print(elapsed);Serial.print(" ");Serial.print(sizeof sliding);
+    Serial.print(" ");Serial.print(reads);Serial.println(" END");
+    Serial.flush();
+    sliding.clear();
   }
 }
 void loop(){}
@@ -65,12 +85,19 @@ def run():
             stderr=subprocess.STDOUT,
         )
         try:
-            out = proc.communicate(timeout=3)[0]
+            out = proc.communicate(timeout=9)[0]
         except subprocess.TimeoutExpired:
             proc.terminate()
             out = proc.communicate()[0]
         rows = re.findall(rb"RESULT (\d+) (\d+) (\d+) (\d+) END", out)
-        assert len(rows) == 2, out
+        windows = re.findall(rb"SLIDE (\d+) (\d+) (\d+) (\d+) END", out)
+        assert len(rows) == len(windows) == 2, out
+        for row in windows:
+            n, us, ram, reads = map(int, row)
+            assert reads == 560
+            print(
+                f"{n} B, sliding 192+140, {us} us, {us / reads:.1f} us/mix, {ram} B SRAM"
+            )
         for row in rows:
             n, us, ram, check = map(int, row)
             assert check == {48: 136, 119: 31}[n]

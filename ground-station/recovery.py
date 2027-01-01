@@ -13,6 +13,7 @@ COPY, PARITY, REPORT = 229, 230, 231
 INVENTORY, SELECT, HISTORICAL = 232, 233, 234
 BLIND = 235
 FOUNTAIN = 236
+SLIDING = 237
 MASK = 0xFFFFFFFF
 
 
@@ -51,12 +52,15 @@ def unwrap(f):
         ), ("arq" if f.kind == HISTORICAL else "simplex")
     if f.kind != COPY:
         return f, "live"
-    if f.flags != 1 or not f.payload or f.payload[0] not in (1, 2, 3):
+    if f.flags != 1 or not f.payload or f.payload[0] not in (1, 2, 3, 4):
         raise ValueError("copy")
-    original = checked(f.payload[1:], f.flight_id)
+    body = f.payload[1:]
+    if f.payload[0] == 4:
+        body = struct.pack("<2sBBBI", SYNC, 1, ss.TYPE, 1, f.flight_id) + body
+    original = checked(body, f.flight_id)
     if original.kind == COPY or (f.payload[0] == 2 and original.kind != ss.TYPE):
         raise ValueError("recursive copy")
-    if f.payload[0] == 3:
+    if f.payload[0] in (3, 4):
         if not is_gps(original) or (f.uptime_ms - original.uptime_ms) & MASK > 1000:
             raise ValueError("invalid fast GPS copy")
         return original, "gps_copy"
@@ -99,13 +103,16 @@ def repair(parity, index):
 
 
 def decode_symbols(groups, packet):
-    key, row, count, body = fountain.symbol(packet)
+    if packet.kind == SLIDING:
+        key, *args = fountain.sliding_symbol(packet)
+    else:
+        key, *args = fountain.symbol(packet)
     if key not in groups:
         if len(groups) >= 256:
             del groups[next(iter(groups))]
-        groups[key] = fountain.Generation()
+        groups[key] = fountain.Generation(192 if packet.kind == SLIDING else 16)
     g = groups[key]
-    for j, data in g.add(row, count, body):
+    for j, data in g.add(*args):
         n = 12 + int.from_bytes(data[8:10], "little")
         if n > 119 or any(data[n:]):
             raise ValueError("symbol padding")
@@ -145,7 +152,7 @@ def rebuild(frames):
 
     def observations():
         for key, packet in index.items():
-            if packet.kind == FOUNTAIN:
+            if packet.kind in (FOUNTAIN, SLIDING):
                 try:
                     for item in decode_symbols(groups, packet):
                         stats[item[1]] += 1
@@ -341,7 +348,7 @@ class SelectiveFeedback:
         self.stats = Counter()
 
     def _content(self, f):
-        if f.kind == FOUNTAIN:
+        if f.kind in (FOUNTAIN, SLIDING):
             for source, _ in decode_symbols(self.groups, f):
                 self._content(source)
             return

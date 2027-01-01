@@ -50,3 +50,49 @@ struct Fountain {
   }
 };
 }
+
+namespace SateLink {
+// One index into the existing journal. No sample payloads are retained.
+struct SlidingFountain : Fountain {
+  static const uint8_t capacity=192;
+  uint16_t offset[capacity];
+  uint32_t base=0;
+  uint8_t used=0,step=0,start=0,pass=0,stride=0;
+  void remember(uint32_t slot){
+    if(!used)base=slot;
+    offset[used++]=uint16_t(slot-base);
+  }
+  void prepare(bool urgent){
+    step=urgent ? 16 : 11;
+    stride=(used+15)/16;
+    for(;;++stride){
+      uint8_t a=used,b=stride;
+      while(b){uint8_t r=a%b;a=b;b=r;}
+      if(a==1)break;
+    }
+    count=used<width?used:width;
+    pass=start=0;
+    window();
+  }
+  void window(){
+    row=pass*4;
+    limit=row+(used<10 ? (used+1)/2 : 4);
+    beginRows();
+  }
+  uint32_t slot() const {
+    return base+offset[((uint16_t(start)+column)*stride)%used];
+  }
+  bool slide(){
+    if(used>width && start+step<used){
+      start+=step;
+    } else {
+      if(pass || used<10)return false;
+      pass=1;
+      start=used>width ? step/2 : 0;
+    }
+    window();
+    return true;
+  }
+  void clear(){used=0;reset();}
+};
+}

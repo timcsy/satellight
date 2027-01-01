@@ -19,7 +19,7 @@ from receiver import Frame
 from test_sensor_stream import frames
 
 
-def exchange(dest, rate, loss, gap, mode, seed, reverse):
+def exchange(dest, rate, loss, gap, mode, seed, reverse, start=None):
     feedback = rec.Feedback()
     selective = rec.SelectiveFeedback()
     rng = random.Random(seed + 2000)
@@ -30,7 +30,7 @@ def exchange(dest, rate, loss, gap, mode, seed, reverse):
         [
             str(dest.resolve() / "experiment.exe"),
             *map(str, (rate, loss, gap, mode, seed)),
-            "pipe",
+            "pipe" if start is None else str(start),
         ],
         cwd=dest,
         stdin=subprocess.PIPE,
@@ -112,7 +112,7 @@ def measure(dest, src, cases, modes=(7, 23)):
     truth = replay.samples(rec.rebuild(src)[0])
     total = replay.events(truth)
     rows = []
-    for rate, loss, gap, seed, reverse in cases:
+    for rate, loss, gap, seed, reverse, *offset in cases:
         for mode in modes:
             (
                 manifest,
@@ -131,7 +131,7 @@ def measure(dest, src, cases, modes=(7, 23)):
                 delay,
                 up,
                 uplost,
-            ) = exchange(dest, rate, loss, gap, mode, seed, reverse)
+            ) = exchange(dest, rate, loss, gap, mode, seed, reverse, *offset)
             wire = (dest / "received.bin").read_bytes()
             received = frames(wire)
             assert rx == len(wire)
@@ -230,6 +230,8 @@ def measure(dest, src, cases, modes=(7, 23)):
                     systematic=stats["systematic"],
                     fountain=stats["fountain"],
                 )
+            if offset:
+                row["start_s"] = offset[0]
             rows.append(row)
             if (rate, loss, gap, reverse, seed) == (768, 10, 20, 0, 1):
                 (dest / f"case-{mode}.bin").write_bytes(wire)
@@ -238,7 +240,19 @@ def measure(dest, src, cases, modes=(7, 23)):
     return rows
 
 
-def run(dest, hybrid=False, adaptive=False, validation=False, fountain=False):
+def run(
+    dest,
+    hybrid=False,
+    adaptive=False,
+    validation=False,
+    fountain=False,
+    sliding=False,
+    random_gaps=False,
+    holdout=False,
+):
+    random_gaps = random_gaps or holdout
+    sliding = sliding or random_gaps
+    fountain = fountain or sliding
     adaptive = adaptive or validation or fountain
     hybrid = hybrid or adaptive
     src = replay.prepare(dest)
@@ -269,12 +283,30 @@ def run(dest, hybrid=False, adaptive=False, validation=False, fountain=False):
     modes = (55, 119) if adaptive else (23, 55) if hybrid else (7, 23)
     if fountain:
         modes = (119, 247, 503) if validation else (119, 247)
+    if sliding:
+        modes = (247, 759)
+    if random_gaps:
+        rng = random.Random(130014 if holdout else 130013)
+        cases = [
+            (
+                rng.choice((384, 768, 1536, 0)),
+                loss,
+                rng.randint(low, high),
+                seed,
+                100,
+                rng.randint(0, 130),
+            )
+            for loss in (0, 10, 20, 30)
+            for low, high in ((1, 30), (31, 60), (61, 90), (91, 110))
+            for seed in (range(30, 40) if holdout else range(20, 30))
+        ]
     rows = measure(dest, src, cases, modes)
     groups = defaultdict(list)
     for r in rows:
-        groups[tuple(r[k] for k in ("rate", "loss", "gap", "reverse", "mode"))].append(
-            r
-        )
+        groups[
+            tuple(r[k] for k in ("rate", "loss", "gap", "reverse", "mode"))
+            + (r.get("start_s"),)
+        ].append(r)
     for name, data in [
         ("metrics", rows),
         (
@@ -354,4 +386,7 @@ if __name__ == "__main__":
         "--adaptive" in sys.argv,
         "--validation" in sys.argv,
         "--fountain" in sys.argv,
+        "--sliding" in sys.argv,
+        "--random-gaps" in sys.argv,
+        "--holdout" in sys.argv,
     )

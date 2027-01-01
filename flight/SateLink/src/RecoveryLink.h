@@ -93,6 +93,7 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
   bool bad_=false;
   // Separate SD cursor: never consume selective-ACK state in blind mode.
   Fountain *code_=nullptr;
+  SlidingFountain *slide_=nullptr;
   Window blind_[6];
   uint8_t blindCount_=0,blindLength_=0;
   uint32_t blindCursor_=0;
@@ -126,7 +127,8 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
     return recovery::get(historical_+13)-blind_[0].start<=20500UL && historical_[4]==1 && (historical_[19]==4 || historical_[19]==5);
   }
   void finishWindow(){
-    if(code_ && code_->count)code_->closing=true;
+    if(slide_ && slide_->used)slide_->closing=true;
+    else if(code_ && code_->count)code_->closing=true;
     else nextBlind();
   }
   void blindLoad(){
@@ -135,7 +137,13 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
     if(now_-w.start<25000UL)return;
     // Separate the live and replay passes across a possible long outage.
     if(adaptive_ && !urgent() && now_-w.start<holdoff())return;
-    if(code_ && (code_->closing || code_->count==Fountain::width)){
+    if(slide_ && (slide_->limit || slide_->closing || slide_->used==SlidingFountain::capacity)){
+      auto &c=*slide_;
+      if(!c.limit)c.prepare(urgent());
+      if(c.column<c.count && readSlot(c.slot()))c.mix(historical_+9,historyLen_-9);
+      return;
+    }
+    if(!slide_ && code_ && (code_->closing || code_->count==Fountain::width)){
       Fountain &c=*code_;
       if(!c.limit){
         c.limit=(c.count*(urgent()?7:hybrid.deficit>=24?14:12)+15)/16;
@@ -153,6 +161,11 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
       if(blindSecond_ && historical_[19]!=4 && historical_[19]!=5)return;
       // Tail accommodates delayed GPS batches. Repeat only core motion.
       if(adaptive_ && blindSecond_ && t-w.start>20500UL)return;
+      if(slide_ && slide_->used && motion() && blindCursor_-1-slide_->base>65535UL){
+        --blindCursor_;
+        slide_->prepare(urgent());
+        return;
+      }
       blindLength_=historyLen_;
     } else if(t-w.end<0x80000000UL)finishWindow();
   }
@@ -330,10 +343,14 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
     enableAdaptive(rate,gps);
     code_=&encoder;
   }
+  void enableSliding(SlidingFountain &encoder,uint16_t rate=384,uint16_t gps=32){
+    enableFountain(encoder,rate,gps);
+    slide_=&encoder;
+  }
   uint16_t budget() const {
     if(!hybrid.fallback)return estimate.rate;
     if(conserving() && !protecting() && !urgent() && hybrid.deficit<24)
-      return hybrid.safeRate-hybrid.safeRate/(code_?4:6);
+      return hybrid.safeRate-hybrid.safeRate/(slide_?3:code_?4:6);
     return hybrid.safeRate;
   }
   SelectiveRepeat arq;
@@ -404,7 +421,8 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
       else if(selective){
         inventory();
         if(!count_ && !arq.pages[0].count && !arq.pages[1].count){
-          if(code_ && code_->count)code_->reset();
+          if(slide_ && slide_->used)slide_->clear();
+          else if(code_ && code_->count)code_->reset();
           blindCount_=0;blindSecond_=false;blindCursor_=0;
         }
       } else load();
@@ -456,9 +474,11 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
     if(conserving() && copyLen_ && traffic(copy_,copyLen_)==Fix){
       if(!fastCopy() || (!code_ && hybrid.deficit<24 && protecting() && now_-lastBackup_<6500))copyLen_=0;
       else if(now_-copyAt_>=250 && !urgent()){
-        if(room<copyLen_+22)return false;
+        bool compact=slide_ && copy_[3]==0xe4 && copy_[4]==1;
+        if(room<copyLen_+(compact?13:22))return false;
         uint8_t n=copyLen_;copyLen_=0;
         lastBackup_=now_;
+        if(compact)return extra(radio,0xe5,4,copy_+9,n-9);
         return extra(radio,0xe5,3,copy_,n);
       }
     }
@@ -474,14 +494,25 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
         put(b+19,c.generation,4);
         b[23]=repair ? c.row : c.count;
         b[24]=repair ? c.count : 0;
+        if(slide_){
+          b[3]=0xed;
+          put(b+19,c.generation,3);
+          b[22]=repair ? slide_->start : slide_->used;
+          b[23]=repair ? c.row : 0;
+          b[24]=repair ? slide_->used : 0;
+        }
         memcpy(b+25,repair ? c.sum[c.row%4] : historical_+9,n);
         if(!repair){
-          c.slots[c.count++]=blindCursor_-1;
+          if(slide_)slide_->remember(blindCursor_-1);
+          else c.slots[c.count++]=blindCursor_-1;
           blindLength_=0;
         } else if(++c.row==c.limit){
           bool done=c.closing;
-          c.reset();
-          if(done)nextBlind();
+          if(!slide_ || !slide_->slide()){
+            if(slide_)slide_->clear();
+            else c.reset();
+            if(done)nextBlind();
+          }
         } else if(!(c.row%4))c.beginRows();
         ++blindFrames;turn_=0;
         return emit(radio,b,n+27);

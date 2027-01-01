@@ -58,6 +58,11 @@ jobs:
           arduino-cli compile --fqbn arduino:avr:mega --library "$PWD/flight/SateLink" \
             --build-property "compiler.cpp.extra_flags=-DSATELINK_FOUNTAIN=1" flight/SateLink/examples/EventRecovery
 
+      - name: Compile sliding fountain recovery
+        run: |
+          arduino-cli compile --fqbn arduino:avr:mega --library "$PWD/flight/SateLink" \
+            --build-property "compiler.cpp.extra_flags=-DSATELINK_SLIDING=1" flight/SateLink/examples/EventRecovery
+
       - name: Verify AVR output with the station decoder
         run: |
           sudo apt-get update
@@ -106,6 +111,13 @@ jobs:
         run: |
           python -B ground-station/test_arq.py "$RUNNER_TEMP/fountain" --fountain
           python -B ground-station/test_arq.py "$RUNNER_TEMP/fountain-validation" --fountain --validation
+
+      - name: Compare interleaved windows with unseen outage timing
+        if: runner.os == 'Linux'
+        run: |
+          python -B ground-station/test_arq.py "$RUNNER_TEMP/sliding" --sliding
+          python -B ground-station/test_arq.py "$RUNNER_TEMP/sliding-random" --random-gaps
+          python -B ground-station/test_arq.py "$RUNNER_TEMP/sliding-holdout" --holdout
 
       - name: Exercise dashboard with local map fixtures
         if: runner.os == 'Linux'

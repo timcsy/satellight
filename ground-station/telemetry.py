@@ -20,6 +20,7 @@ NAMES = {
     234: "ARQ_HISTORY",
     235: "SIMPLEX_HISTORY",
     236: "FOUNTAIN",
+    237: "SLIDING_FOUNTAIN",
     sensor_stream.TYPE: "SENSOR_BATCH",
     1: "SESSION",
     16: "LIGHT",
@@ -209,7 +210,7 @@ class Decoder:
     def parse(self, f):
         k, p = f.kind, f.payload
         out = {}
-        if k == recovery.COPY and p[:1] == b"\x03":
+        if k == recovery.COPY and p[:1] in (b"\x03", b"\x04"):
             origin, _ = recovery.unwrap(f)
             previous = self.gps_time.get(f.flight_id)
             if previous is not None and not (

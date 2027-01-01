@@ -32,12 +32,14 @@ struct Radio {
     ++packets;
     // Match original batches before the channel drops or blocks anything.
     if(interactive && (p[3]==228 || p[3]==229 || p[3]==234 || p[3]==235)){
-      const uint8_t *b=p+(p[3]==229 ? 20 : 0);
+      bool compact=p[3]==229 && p[19]==4;
+      const uint8_t *b=p+(p[3]==229 && !compact ? 20 : 0);
       std::vector<uint8_t> key(b+4,b+9);
-      key.insert(key.end(),b+13,b+19+recovery::get(b+17,2));
+      if(compact)key.insert(key.end(),p+24,p+n-4);
+      else key.insert(key.end(),b+13,b+19+recovery::get(b+17,2));
       if(!attempted.insert(key).second)repeated+=n;
     }
-    if(p[3]==236){
+    if(p[3]==236 || p[3]==237){
       if(!p[24]){
         std::vector<uint8_t> key(p+4,p+9);
         key.insert(key.end(),p+29,p+n-4);
@@ -68,14 +70,16 @@ int main(int argc,char **argv){
   unsigned rate=atoi(argv[1]),outage=atoi(argv[3]),mode=atoi(argv[4]);
   Radio r;r.loss=atoi(argv[2]);r.seed=atoi(argv[5]);
   r.interactive=argc==7;
+  unsigned blackout=r.interactive && argv[6][0]!='p' ? 1080000UL+atoi(argv[6])*1000UL : 1105400UL;
   Journal journal;
   assert(journal.fp && r.rx);
   RecoveryLink<Journal,16> enhanced(journal,1,384,2048,true);
   enhanced.fec=mode&1;enhanced.redundancy=mode&2;enhanced.replay=mode&4;enhanced.repeatMotion=mode&2;
   enhanced.selective=mode&16;
-  Fountain fountain;
+  SlidingFountain fountain;
   if(mode&256)fountain.holdoffMs=90000UL;
-  if(mode&128)enhanced.enableFountain(fountain);
+  if(mode&512)enhanced.enableSliding(fountain);
+  else if(mode&128)enhanced.enableFountain(fountain);
   else if(mode&64)enhanced.enableAdaptive();
   else if(mode&32)enhanced.enableHybrid();
   Downlink<16,128> original(rate);
@@ -118,7 +122,7 @@ int main(int argc,char **argv){
   bool have=fread(frame,1,19,source)==19;
   for(unsigned t=1080000;t<1320000;t+=10){
     unsigned speed=rate ? rate : ((t/30000)%2 ? 384:1536);
-    r.now=t;r.down=t>=1105400 && t<1105400+outage*1000;
+    r.now=t;r.down=t>=blackout && t<blackout+outage*1000;
     r.tokens=r.down?0:r.tokens+10*speed;
     if(r.tokens>256000)r.tokens=256000;
     if(t==1110410){state.phase=Descent;state.trigger(Burst,t);}

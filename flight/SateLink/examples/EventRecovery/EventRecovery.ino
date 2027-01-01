@@ -6,10 +6,15 @@ File file;
 RawLog<File> raw(file,1);
 File journal;
 // Set true only with station feedback enabled on a duplex link.
+#ifndef SATELINK_SLIDING
+#define SATELINK_SLIDING 0
+#endif
 #ifndef SATELINK_FOUNTAIN
 #define SATELINK_FOUNTAIN 0
 #endif
-#if SATELINK_FOUNTAIN
+#if SATELINK_SLIDING
+SlidingFountain encoder;
+#elif SATELINK_FOUNTAIN
 Fountain encoder;
 #endif
 #ifndef SATELINK_ARQ
@@ -21,7 +26,7 @@ Fountain encoder;
 #ifndef SATELINK_HYBRID
 #define SATELINK_HYBRID 0
 #endif
-const bool selectiveRepeat=SATELINK_ARQ || SATELINK_HYBRID || SATELINK_ADAPTIVE || SATELINK_FOUNTAIN;
+const bool selectiveRepeat=SATELINK_ARQ || SATELINK_HYBRID || SATELINK_ADAPTIVE || SATELINK_FOUNTAIN || SATELINK_SLIDING;
 const bool duplex=selectiveRepeat; // set true independently for E7-only feedback
 RecoveryLink<File> linkOut(journal,1,384,2048,duplex);
 FlightState state;
@@ -37,7 +42,9 @@ void haltLog(){
 }
 void setup(){
   linkOut.selective=duplex && selectiveRepeat;
-#if SATELINK_FOUNTAIN
+#if SATELINK_SLIDING
+  linkOut.enableSliding(encoder);
+#elif SATELINK_FOUNTAIN
   linkOut.enableFountain(encoder);
 #else
   if(SATELINK_ADAPTIVE) linkOut.enableAdaptive();

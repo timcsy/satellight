@@ -1,5 +1,6 @@
-"""Systematic GF(256) fountain, at most 16 pivots per generation."""
+"""Systematic GF(256) fountain, fixed or interleaved sliding equations."""
 
+import math
 import struct
 
 
@@ -32,33 +33,53 @@ def symbol(f):
     return (f.flight_id, group), row, count, f.payload[6:]
 
 
+def sliding_symbol(f):
+    if f.flags != 1 or not 18 <= len(f.payload) <= 125:
+        raise ValueError("sliding symbol")
+    group = int.from_bytes(f.payload[:3], "little")
+    start, row, count = f.payload[3:6]
+    if count > 192 or start >= (count or 192) or (not count and row):
+        raise ValueError("sliding dimension")
+    return (f.flight_id, group, 237), start, count, f.payload[6:], row
+
+
 class Generation:
-    def __init__(self):
+    def __init__(self, width=16):
+        self.width = width
         self.pivots = {}
         self.count = 0
         self.direct = set()
         self.emitted = set()
 
-    def add(self, row, count, body):
+    def add(self, row, count, body, seed=None):
         if count:
             if self.count not in (0, count) or any(i >= count for i in self.direct):
                 raise ValueError("group size")
             self.count = count
-            coefficients = bytes(factors(row, count))
+            if seed is None:
+                coefficients = bytes(factors(row, count))
+            else:
+                stride = (count + 15) // 16
+                while math.gcd(stride, count) != 1:
+                    stride += 1
+                coefficients = bytearray(count)
+                for j, a in enumerate(factors(seed, min(count, 16))):
+                    coefficients[((row + j) * stride) % count] = a
+                coefficients = bytes(coefficients)
         else:
             if self.count and row >= self.count:
                 raise ValueError("source index")
             self.direct.add(row)
             coefficients = bytes(row) + b"\x01"
-        data = coefficients.ljust(16, b"\0") + body.ljust(119, b"\0")
+        data = coefficients.ljust(self.width, b"\0") + body.ljust(119, b"\0")
         for i in sorted(self.pivots):
             if data[i]:
                 data = xor(data, self.pivots[i].translate(TABLE[data[i]]))
-        if not any(data[:16]):
+        if not any(data[: self.width]):
             if any(data):
                 raise ValueError("conflicting symbol")
             return []
-        i = next(j for j in range(16) if data[j])
+        i = next(j for j in range(self.width) if data[j])
         data = data.translate(TABLE[TABLE[data[i]].index(1)])
         for j, old in self.pivots.items():
             if old[i]:
@@ -66,9 +87,9 @@ class Generation:
         self.pivots[i] = data
         out = []
         for j, v in self.pivots.items():
-            if j not in self.emitted and sum(v[:16]) == 1:
+            if j not in self.emitted and sum(v[: self.width]) == 1:
                 self.emitted.add(j)
-                out.append((j, v[16:]))
+                out.append((j, v[self.width :]))
         return out
 
 

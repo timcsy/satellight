@@ -68,3 +68,44 @@ class FountainTest(unittest.TestCase):
                 test_recovery.samples(forward), test_recovery.samples(backward)
             )
             self.assertTrue(test_recovery.samples(forward))
+
+    @unittest.skipUnless(shutil.which("c++"), "C++ compiler required")
+    def test_interleaved_history(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            src = test_recovery.prepare(d)
+            old, new = test_arq.measure(d, src, [(768, 10, 20, 1, 100)], (247, 759))
+            self.assertLess(new["tx_B"], old["tx_B"])
+            self.assertLess(new["repeated_B"], old["repeated_B"])
+            self.assertGreater(new["fountain"], 0)
+            wire = frames((d / "rx-100-759.bin").read_bytes())
+            symbols = [f for f in wire if f.kind == rec.SLIDING]
+            self.assertTrue(
+                any(f.payload[5] == 192 and f.payload[4] >= 4 for f in symbols)
+            )
+            self.assertEqual(
+                test_recovery.samples(rec.rebuild(symbols)[0]),
+                test_recovery.samples(rec.rebuild(reversed(symbols))[0]),
+            )
+            decoder = Decoder(True)
+            decoder.consume(symbols[0], 0)
+            self.assertEqual(decoder.values, {})
+            copy = next(f for f in wire if f.kind == rec.COPY and f.payload[0] == 4)
+            original, via = rec.unwrap(copy)
+            self.assertEqual(via, "gps_copy")
+            for bad in (
+                replace(copy, uptime_ms=(original.uptime_ms + 1001) & rec.MASK),
+                replace(copy, payload=copy.payload[:-1]),
+            ):
+                with self.assertRaises(ValueError):
+                    rec.unwrap(bad)
+
+    def test_sliding_dimensions(self):
+        for count in (1, 3, 16, 17, 191, 192):
+            g = fountain.Generation(192)
+            self.assertEqual(len(g.add(count - 1, 0, bytes(119), 0)), 1)
+            with self.assertRaises(ValueError):
+                g.add(count - 1, 0, bytes([1]) * 119, 0)
+        for index, count in ((192, 0), (0, 193), (16, 16)):
+            f = Frame(237, 1, 1, 0, 0, bytes([0, 0, 0, index, 0, count]) + bytes(12))
+            self.assertEqual(rec.rebuild([f])[1]["malformed"], 1)
