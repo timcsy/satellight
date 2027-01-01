@@ -150,3 +150,79 @@ int main(){
         self.assertTrue(csv.getvalue().splitlines()[-1].endswith(",18,,4"))
         with self.assertRaises(ValueError):
             unpack(frames[0].payload[:-1], 0)
+
+    def test_fast_print_policies(self):
+        from temperature_batch import unpack
+
+        inc = Path(__file__).resolve().parents[1] / "flight/SatellightText/src"
+        code = (
+            SOURCE.split("int main")[0]
+            + r"""
+uint32_t millis(){ return 1234; }
+#include <FastPrint.h>
+#include <TemperatureBatch.h>
+#include <cassert>
+#include <cmath>
+using namespace SatellightText;
+struct Wrong {
+  int32_t operator()(int16_t, int16_t) const { return 0; }
+};
+struct Partial {
+  size_t write(const uint8_t *, size_t n) { return n-1; }
+};
+struct Student {
+  template<class Port> Status submit(Port &p, const Reading &r) {
+    return r.sequence%2 ? Skipped : Immediate().submit(p,r);
+  }
+};
+int main(){
+  Output o;
+  FastPrint<Output> j(o);
+  assert(!j.println("UNKNOWN"));
+  j.print("SECEP,"); j.print(-1); j.print(",TEMP,"); assert(!j.println(0.0,2));
+  j.print("SECEP,"); j.print(1); j.print(",X,"); assert(!j.println(12.0,2));
+  assert(j.errors()==3);
+  j.print("SECEP,"); j.print(42u); j.print(",TEMP,"); assert(j.println(26.31f,2));
+  assert(j.println("SECEP,43,TEMP,-0.01"));
+  j.print("SECEP,"); j.print(44ul); j.print(",TEMP,"); assert(j.println("NA"));
+  FastPrint<Output> k(o,UnitK,19,2);
+  k.print("$Temp,"); assert(!k.println(NAN,2));
+  k.print("$Temp,"); assert(!k.println(1.1,1));
+  k.print("$Temp,"); assert(!k.println(327.68,2));
+  k.print("$Temp,"); assert(k.println(-327.68f,2));
+  assert(k.println("$Temp,327.67"));
+  FastPrint<Output,Student> custom(o);
+  assert(custom.println("SECEP,1,TEMP,21.40") && custom.status()==Skipped);
+  assert(custom.println("SECEP,2,TEMP,21.51") && custom.status()==Sent);
+  Partial partial;
+  FastPrint<Partial> fail(partial);
+  assert(!fail.println("SECEP,1,TEMP,12.00") && fail.status()==ShortWrite);
+  uint32_t seq=3;
+  TemperatureBatch<3,Wrong> batch(18,1,seq,500);
+  batch.add(o,100,2000);batch.add(o,200,2001);batch.add(o,300,2005);
+  assert(!batch.pending());
+}
+"""
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "typed.cpp"
+            src.write_text(code)
+            exe = Path(tmp) / "typed.exe"
+            subprocess.run(
+                ["c++", "-O2", "-std=c++11", "-I", str(inc), str(src), "-o", str(exe)],
+                check=True,
+            )
+            data = subprocess.check_output([str(exe)])
+        reader = Receiver(io.BytesIO())
+        frames = reader.feed(data, eof=True)
+        self.assertFalse(reader.counts)
+        self.assertEqual([f.sequence for f in frames], [42, 43, 44, 1, 2, 2, 3])
+        self.assertEqual(
+            [struct.unpack("<Bh", f.payload) for f in frames[:-1]],
+            [(18, 2631), (18, -1), (18, 0), (19, -32768), (19, 32767), (18, 2151)],
+        )
+        self.assertEqual(frames[2].flags, 4)
+        self.assertEqual(frames[-1].payload[2], 0)
+        self.assertEqual(
+            unpack(frames[-1].payload, 300)[1], [(100, 2000), (200, 2001), (300, 2005)]
+        )

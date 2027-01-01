@@ -1,4 +1,4 @@
-#include <SatellightText.h>
+#include <FastPrint.h>
 
 // 0 = original text, 1 = Satellight v1. Rebuild after changing this line.
 #ifndef BINARY_MODE
@@ -8,7 +8,7 @@ static_assert(BINARY_MODE == 0 || BINARY_MODE == 1, "Use 0 or 1");
 
 // USB only. Never print debugging messages into a binary data stream.
 #if BINARY_MODE
-SatellightText::Link downlink(Serial, true, SatellightText::UnitJ);
+SatellightText::FastPrint<decltype(Serial)> downlink(Serial);
 #else
 auto &downlink = Serial;
 #endif

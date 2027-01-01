@@ -4,7 +4,13 @@
 namespace SatellightText {
 // Experimental E2. Every batch starts with a signed absolute sample.
 // All channels on a link must share the same next sequence number.
-template <uint8_t N> class TemperatureBatch {
+struct Delta8 {
+  int32_t operator()(int16_t previous, int16_t current) const {
+    return int32_t(current) - previous;
+  }
+};
+
+template <uint8_t N, class Difference=Delta8> class TemperatureBatch {
   static_assert(N >= 2 && N <= 32, "Use batches of 2..32 samples");
   uint16_t offsets_[N];
   int16_t samples_[N];
@@ -16,6 +22,8 @@ template <uint8_t N> class TemperatureBatch {
   const bool compress_;
   uint32_t &next_;
  public:
+  Difference difference;
+  uint8_t pending() const { return used_; }
   TemperatureBatch(uint8_t sensor, uint32_t flight, uint32_t &next,
                    uint16_t latencyMs, bool compress = true)
     : sensor_(sensor), flight_(flight), latency_(latencyMs),
@@ -31,10 +39,6 @@ template <uint8_t N> class TemperatureBatch {
       return temperature(samples_[0],true,sensor_,flight_,next_++,first_,f) && f.sendTo(port);
     }
     bool delta=compress_;
-    for (uint8_t i=1; i<n; ++i) {
-      int32_t d=int32_t(samples_[i])-samples_[i-1];
-      if (d < -128 || d > 127) delta=false;
-    }
     uint8_t b[26+4*(N-1)];
     b[0]='S'; b[1]='L'; b[2]=1; b[3]=0xE2; b[4]=1;
     detail::put(b+5,flight_,4); detail::put(b+9,next_++,4);
@@ -42,11 +46,26 @@ template <uint8_t N> class TemperatureBatch {
     b[19]=sensor_; b[20]=n; b[21]=delta;
     detail::put(b+22,uint16_t(samples_[0]),2);
     uint16_t pos=24;
-    for (uint8_t i=1; i<n; ++i) {
+    // A custom difference may decline compression. Invalid differences
+    // always fall back to absolute values, never corrupt the next reading.
+    for (uint8_t i=1; delta && i<n; ++i) {
+      int32_t d=difference(samples_[i-1],samples_[i]);
+      if (d < -128 || d > 127 || int32_t(samples_[i-1])+d != samples_[i]) {
+        delta=false;
+        break;
+      }
       detail::put(b+pos,offsets_[i]-offsets_[i-1],2);
-      pos+=2;
-      if (delta) b[pos++]=uint8_t(int32_t(samples_[i])-samples_[i-1]);
-      else { detail::put(b+pos,uint16_t(samples_[i]),2); pos+=2; }
+      b[pos+2]=uint8_t(d);
+      pos+=3;
+    }
+    if (!delta) {
+      b[21]=0;
+      pos=24;
+      for (uint8_t i=1; i<n; ++i) {
+        detail::put(b+pos,offsets_[i]-offsets_[i-1],2);
+        detail::put(b+pos+2,uint16_t(samples_[i]),2);
+        pos+=4;
+      }
     }
     detail::put(b+17,pos-19,2);
     detail::seal(b,pos);

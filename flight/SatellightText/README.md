@@ -1,4 +1,4 @@
-# SatellightText 教師實驗版 0.1
+# SatellightText 教師實驗版 0.2
 
 在 Arduino IDE 以 ZIP 安裝，於範例選單開啟 SatellightText。
 先在 USB 練習，範例不會設定無線電。每次修改 BINARY_MODE 後須重新編譯上傳。
@@ -7,7 +7,7 @@
 ## 選擇練習
 
 - OneFlag 保留 print、println 寫法。文字模式直接使用 Serial，
-  二進位模式以換行為界，解析 SECEP,序號,TEMP,26.31。每四筆模擬一次 NA。
+  二進位直接讀取各次呼叫的型別與數值，保留學生寫的 SECEP 序號。每四筆模擬一次 NA。
   先改壞標頭再復原，觀察 LED 與地面收到的序號。不要在資料埠混印除錯文字。
 - Temperature 同時印出文字及十六進位預覽，供手算，沒有送出二進位。
 - Direct 以百分之一度的有號整數呼叫 sendTemperature。編譯時決定格式，
@@ -15,6 +15,36 @@
 - MultiRate 用模擬訊號練習不同頻率。內溫輸入 20 Hz、下行選取 10 Hz，
   外溫 1 Hz。文字使用自訂 $Tin、$Tout，需自行約定接收規則。
   二進位啟用實驗批次。未寫入 SD，未做抗混疊濾波。真實感測器速率另驗。
+
+## 從教學程式開始
+
+OneFlag 的 BINARY_MODE 設為 0 時直接使用原生 Serial，設為 1 時使用 FastPrint。
+下列四行保持相同。請先預測文字、核對實際輸出，然後再切換。
+
+~~~cpp
+downlink.print("SECEP,");
+downlink.print(seq++);
+downlink.print(",TEMP,");
+downlink.println(c, 2);
+~~~
+
+原 J03 已用 snprintf 組好的字元陣列也能交給 downlink.println(line)。
+此時仍須解析原文。若需同時印 USB 與傳送 RF，兩者須是不同輸出埠。
+FastPrint 只接受上述分段方式、完整 C 字串，或 UnitK 的
+`print("$Temp,")` 接 `println(c, 2)`。無效溫度可用 `println("NA")`。
+任意字串切段請用原 Link。其他標頭不會被猜成溫度。檢查 status() 和 errors()。
+浮點以原型別乘 100，四捨五入成百分之一度，半分界受浮點表示影響。
+需精確保留已換算的整數時可用 printlnCenti(raw, ms) 或 Direct 範例。
+FastPrint 的回傳值是此步是否接受，非原生 Print 的位元組計數。
+
+## 學生自訂策略
+
+StudentPolicy 把選樣、關鍵值與差分分開。先改 keepSample，比對兩種模式
+留下的樣本，再改 restart 與 MyDifference。二進位每批獨立編號，批次不保留
+每一筆原來的文字序號，須以時間和感測器識別。用教學原文留底做比對。
+寫錯差分或超出範圍會整批退回絕對值。這項檢查只保證可逆，不會補回被篩掉的樣本。
+自訂 submit 可取代整個封裝策略；自訂線上格式還需配對新的地面解碼器。
+預設 OneFlag 逐筆輸出，不會自行降採樣、等待成批或執行學生的策略。
 
 ## 格式契約
 

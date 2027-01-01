@@ -1,5 +1,5 @@
 // Uno only. Timer1 counts CPU cycles for a memory sink, not UART latency.
-#include <SatellightText.h>
+#include <FastPrint.h>
 #ifndef CASE
 #define CASE 0
 #endif
@@ -10,6 +10,8 @@ struct Sink : Print {
 } sink;
 #if CASE == 1 || CASE == 2
 SatellightText::Link linkOut(sink, CASE == 2, SatellightText::UnitJ);
+#elif CASE == 5
+SatellightText::FastPrint<Sink> linkOut(sink);
 #else
 Sink &linkOut = sink;
 #endif
@@ -22,7 +24,7 @@ void setup() {
   TCNT1=0;
   uint32_t s=seq;
   int16_t v=raw;
-#if CASE < 3
+#if CASE < 3 || CASE == 5
   linkOut.print("SECEP,");
   linkOut.print(s);
   linkOut.print(",TEMP,");

@@ -53,9 +53,7 @@ inline bool temperature(int16_t raw, bool valid, uint8_t sensor, uint32_t flight
 }
 
 namespace detail {
-inline bool encode(const char *p, uint8_t sensor, uint32_t flight,
-                   uint32_t seq, uint32_t ms, Frame &out) {
-  if (sensor < 18 || sensor > 20) return false;
+inline bool parseValue(const char *p, int16_t &value, bool &valid) {
   bool missing = strncmp(p, "NA", 2) == 0;
   int32_t raw = 0;
   if (missing) p += 2;
@@ -73,7 +71,19 @@ inline bool encode(const char *p, uint8_t sensor, uint32_t flight,
     if (raw < -32768 || raw > 32767) return false;
   }
   if (*p && strcmp(p,"\r\n") && strcmp(p,"\n")) return false;
-  return temperature(raw,!missing,sensor,flight,seq,ms,out);
+  value = int16_t(raw);
+  valid = !missing;
+  return true;
+}
+inline bool parseLine(const char *line, bool withSeq, uint32_t &seq,
+                      int16_t &raw, bool &valid) {
+  if (!line || strncmp(line, withSeq ? "SECEP," : "$Temp,", 6)) return false;
+  const char *p=line+6;
+  if (withSeq) {
+    if (!number(p,seq) || strncmp(p,",TEMP,",6)) return false;
+    p+=6;
+  }
+  return parseValue(p,raw,valid);
 }
 } // namespace detail
 
@@ -81,20 +91,26 @@ inline bool encode(const char *p, uint8_t sensor, uint32_t flight,
 inline bool unitJ(const char *line, uint8_t sensor, uint32_t flight,
                   uint32_t ms, Frame &out) {
   memset(out.bytes,0,sizeof out.bytes);
-  if (!line || strncmp(line,"SECEP,",6)) return false;
-  const char *p = line + 6;
   uint32_t seq;
-  if (!detail::number(p,seq) || strncmp(p,",TEMP,",6)) return false;
-  return detail::encode(p+6,sensor,flight,seq,ms,out);
+  int16_t raw;
+  bool valid;
+  return detail::parseLine(line,true,seq,raw,valid) &&
+         temperature(raw,valid,sensor,flight,seq,ms,out);
 }
 inline bool unitK(const char *line, uint8_t sensor, uint32_t flight,
                   uint32_t seq, uint32_t ms, Frame &out) {
   memset(out.bytes,0,sizeof out.bytes);
-  return line && !strncmp(line,"$Temp,",6) &&
-         detail::encode(line+6,sensor,flight,seq,ms,out);
+  int16_t raw;
+  bool valid;
+  return detail::parseLine(line,false,seq,raw,valid) &&
+         temperature(raw,valid,sensor,flight,seq,ms,out);
 }
 } // namespace SatellightText
 
+namespace SatellightText {
+enum Schema { UnitJ, UnitK };
+enum Status { Pending, Sent, BadLine, TooLong, ShortWrite, Buffered, Skipped };
+}
 #ifdef ARDUINO
 #include <Arduino.h>
 namespace SatellightText {
@@ -115,9 +131,6 @@ bool sendTemperature(Port &port, uint32_t seq, int16_t centiC, bool valid,
   return port.print(mag/100) && port.write('.') &&
          port.write('0'+mag/10%10) && port.write('0'+mag%10) && port.println()==2;
 }
-
-enum Schema { UnitJ, UnitK };
-enum Status { Pending, Sent, BadLine, TooLong, ShortWrite };
 
 class Link : public Print {
  public:

@@ -7,7 +7,14 @@ from tempfile import TemporaryDirectory
 
 base = Path(__file__).resolve().parent
 for i, name in enumerate(
-    ["original", "adapter-text", "adapter-bin", "direct-text", "direct-bin"]
+    [
+        "original",
+        "adapter-text",
+        "adapter-bin",
+        "direct-text",
+        "direct-bin",
+        "typed-print",
+    ]
 ):
     with TemporaryDirectory() as tmp:
         cmd = [
@@ -50,5 +57,5 @@ for i, name in enumerate(
             assert payload == b"SECEP,42,TEMP,26.31\r\n"
         if i == 2:
             reference = payload
-        if i == 4:
+        if i in (4, 5):
             assert reference == payload
