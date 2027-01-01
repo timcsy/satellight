@@ -1,0 +1,105 @@
+# 飛行端二進位資料格式草案 v1
+
+> 狀態：設計草案，尚未核准、尚未實作、尚未用 Teensy 或 E220 驗證。這份文件先固定資料路徑的討論基線；硬體量程、RF MTU 和任務頻率確認後才形成正式協定。
+
+## 設計原則
+
+- 同一套感測資料採集與記錄流程不依賴地面站選型。SD 保存完整研究資料；RF 是獨立排程的遙測副本。
+- 二進位格式表示原始數值與明確時間、品質，不把 JSON 文字送上飛行鏈路。地面端解碼後轉成 [`telemetry.schema.json`](telemetry.schema.json) 的共同事件；校正/座標轉換以版本化設定處理，原始樣本保留。
+- 第一版先採定點欄位、分型批次、序號與 CRC。先量出真實負載，再評估差分/變長編碼；不一開始加上難以從掉包恢復的狀態式壓縮。
+- 感測器讀取失敗是品質/狀態，不以 0 代替缺值。每種感測器按自己的轉換週期與研究需要排程。
+
+## 一般 Frame
+
+多位元組整數採 little-endian。SD 檔案由連續 Frame 組成，可用 Sync 搜尋並以長度和 CRC 跳過損壞資料。
+
+| 欄位 | 大小 | 說明 |
+| --- | ---: | --- |
+| Sync | 2 B | 固定 `0x53 0x4C`（ASCII `SL`） |
+| `format_version` | 1 B | 初稿為 `1`；不相容變更需升版 |
+| `frame_type` | 1 B | 下表的 frame 類型 |
+| `flags` | 1 B | frame 層級品質旗標；bit 0 valid、bit 1 partial、bit 2 error，其餘保留為 0 |
+| `flight_id` | 4 B | 本次任務識別碼，uint32；完整人類可讀任務名稱放在 manifest |
+| `sequence` | 4 B | 每個輸出流各自遞增的 frame 序號，uint32 回繞；用於辨認傳送後缺包/重複。SD log 與 RF publisher 使用各自序號；RF 選擇性降頻不製造假掉包，真正佇列/傳送失敗另記計數 |
+| `uptime_ms` | 4 B | Teensy 單調時鐘毫秒值，uint32 回繞約 49.7 天；批次 frame 記第一筆樣本時間，其餘以 `delta_ms` 計算；不依賴 GNSS UTC |
+| `payload_length` | 2 B | payload 位元組數；v1 上限草案 1024 B，並非 E220 的可用 RF MTU |
+| `payload` | 0–1024 B | 依 `frame_type` 解碼 |
+| CRC-16 | 2 B | CRC-16/CCITT-FALSE，小位元組序保存；涵蓋 `format_version` 至 payload，不含 Sync 和 CRC；poly `0x1021`、init `0xFFFF`、xorout `0x0000` |
+
+一般 frame 的固定開銷為 21 B。Frame 可保存到 SD；送 RF 前必須依 E220 實際限制調小批次。若單一樣本 frame 仍大於實測 MTU，需另外定義有 frame ID/片序的 link-fragment 層，不能假設接收端會重組。不要把 1024 B 的 SD 上限當作無線封包大小。重啟後 sequence 從新 `SESSION` 起始，接收端以 session/uptime 區分 reboot；正式重啟識別欄位待實作前核定。
+
+## Frame 類型與欄位表示
+
+| Type | 名稱 | payload 草案 |
+| ---: | --- | --- |
+| `0x01` | `SESSION` | 任務/開機識別、飛行端韌體版、感測器組態與校正設定版本。設定表另存 manifest；不在每筆樣本重複文字欄位。 |
+| `0x10` | `LIGHT_BATCH` | `count:u8`，接著每筆 `[sensor_id:u8, delta_ms:u16, quality:u8, R:u16, G:u16, B:u16, Clear:u16]`。TCS34725 原始計數保留；品質 bit 0 valid、bit 1 saturated，其餘保留。五面一批為 `1 + 5×12 = 61 B`，Frame 共 82 B。 |
+| `0x20` | `GNSS` | `[UTC epoch seconds:u32, latitude_deg_e7:i32, longitude_deg_e7:i32, altitude_cm:i32, fix_quality:u8, satellites:u8, HDOP_centi:u16]`，共 20 B。UTC 尚無效時由品質旗標表示、UTC 欄填 0；fix 無效不得把座標當有效值。高度沿用 GGA MSL 基準並在設定/欄位中標明。 |
+| `0x21` | `HUMIDITY` | `[sensor_id:u8, relative_humidity_centi_pct:u16]`；例如 38.25% 存 3825。SHT31 附帶溫度丟棄。 |
+| `0x22` | `PRESSURE` | `[sensor_id:u8, pressure_pa:u32]`；可選 D1/D2 原始值是否併入 SD 樣本待定。 |
+| `0x23` | `TEMPERATURE` | `[sensor_id:u8, temperature_centi_c:i16]`；例如 -5.25°C 存 -525。sensor ID 綁定 Tin、Tout、散熱片 ROM ID 的組態表。 |
+| `0x30` | `IMU_RAW_BATCH` | `count:u8`，接著每筆 `[source_id:u8, delta_ms:u16, accel xyz:i16×3, gyro xyz:i16×3, mag xyz:i24×3]`；原始讀值及實際量程/比例放在 session manifest，磁力計位寬以型號和驅動讀值核對。 |
+| `0x31` | `ATTITUDE_BATCH` | `[count:u8, ahrs_mode:u8]`，接著每筆 `[delta_ms:u16, quaternion w/x/y/z:i16×4]`，Q14 暫定；`ahrs_mode` 為 0 invalid、1 6D、2 9D，模式改變時另開 batch。座標系、正負方向和量化精度需在實裝前核准。 |
+| `0x40` | `POWER_BATCH` | `count:u8`，接著每筆 `[channel_id:u8, delta_ms:u16, raw_adc:u16]`；通道到電池/電源軌/太陽能板的對照及 ADC 校正放在 manifest。確認 EPS 來源和校正後，才新增工程單位值。 |
+| `0x7E` | `HEALTH` | 感測器錯誤、SD 狀態、佇列深度/高水位、丟棄計數、RF 傳送狀態等摘要；具體位元欄位待程式設計時定稿。 |
+
+固定點欄位的 scale 和 sensor ID 對照需由 `SESSION`/飛行 manifest 描述，讓解碼器可還原單位與測點。五顆光感 ID 固定對應頂面、底面、三個側面；太陽能板那個側面沒有 TCS34725。
+
+目前可先提議的 sensor ID 對照：`0x01` 頂面 TCS、`0x02` 底面 TCS、`0x03–0x05` 側面 A–C TCS；`0x10` SHT31 RH、`0x11` MS5611、`0x12–0x14` 三個 DS18B20（Tin/Tout/散熱片，實際 ROM 對照入 manifest）、`0x20` LS2003E-G、`0x30` ISM330DHCX、`0x31` MMC5983MA。EPS `channel_id` 依官方 EPS 接線/ADC 表核對後再編號。IDs 是草案，安裝面向/匯流排確認後才凍結。
+
+## 分頻採集與保存流程
+
+```text
+每個感測器的獨立排程/驅動
+  → 帶 sample uptime、sensor ID、原始值、validity 的樣本
+  → 依 frame type 短時間成批（樣本時間用 delta 保留）
+  → 編碼 + CRC + sequence
+  ├─ SD append-only 記錄：完整樣本優先
+  └─ RF TX queue：按研究優先級、頻率和實測鏈路預算取樣/合批
+       → 選定 profile 的 encoder → 地面端 decoder → canonical JSON events
+```
+
+採集/處理模組規劃：
+
+1. **排程器：** `micros()`/單調時間做 deadline，不用 `delay()` 串行等待所有感測器；每種感測器獨立設定 rate。支援「開始轉換、稍後讀取」的感測器時，避免阻塞 I²C 與 IMU 讀取。
+2. **感測器 adapter：** 每筆輸出原始值、取得時間、sensor ID、有效/錯誤狀態；忽略 SHT31 溫度；TCS 記錄 RGBC、積分時間/gain 設定引用和飽和狀態。
+3. **時間/品質處理：** GNSS UTC 有效時保留 UTC；所有樣本仍帶 uptime。讀取錯誤、無 fix、飽和和過期各自標記，不補造值。樣本量測時間定義（轉換開始/完成/曝光中心）需依感測器確認並固定。
+4. **物理量/衍生處理：** 保留研究需要的原始計數；依版本化係數把 ADC/感測器計數轉為有單位工程值。衍生的相對 RGB、跨面差、溫差、氣壓高度或姿態座標轉換須標成派生結果，不能覆寫原值；TCS counts 不直接宣稱絕對光照度。
+5. **組批/編碼：** 同類型樣本在有限時間窗內批次編碼，保留每筆 `delta_ms` 和品質；不能跨過 buffer/RF 封包上限。初期不用無狀態資訊不足的差分壓縮。
+6. **SD writer：** 固定容量 ring buffer，短批次 append；記錄 queue high-water、最大寫入延遲、寫入失敗和 drop 計數。資料格式需允許掃描/復原至最後一筆 CRC 正確 frame。卡滿/拔卡/掉電處置需決定；不能默默覆蓋主要研究記錄。
+7. **RF scheduler：** 與 SD writer 分離，不因 RF 堵塞停止 sensor acquisition/SD；依研究優先序、佇列和實測吞吐選資料/摘要。哪些高頻姿態或光感值若不即時送達就無法恢復，需先在 Mini-MDR 定義；不可只留 SD 並假設飛行後一定取回。
+
+建議先把程式責任拆成可替換模組，感測器 library 和檔案/無線硬體只放在 adapter 邊界：
+
+| 模組 | 輸入 → 輸出 | 必要行為 |
+| --- | --- | --- |
+| `SensorAdapter` | I²C/UART/SPI/ADC → 原始 sample | 每個感測器獨立 driver/ID；匯流排錯誤回傳狀態，不在 adapter 內等待別的感測器。TCA9548A 選通道及 I²C 交易時間要列入排程/量測。 |
+| `Sampler` | 單調時鐘 + 每源頻率 → 到期讀取工作 | 以 deadline 排程、到期補跑規則明確；可支援轉換啟動與完成讀取分離，避免 `delay()`。 |
+| `Normalizer` | 原始 sample → 同單位 typed sample | 做可逆或有版本係數的單位換算；保存原值/係數版本，設定 `valid/partial/error/no_fix/saturated`；不把失敗轉 0。 |
+| `Batcher` | typed samples → type-specific frame | 有界時間窗和有界長度，批內保留各樣本 delta；時間窗滿、queue 滿或遇到事件時立即 flush。 |
+| `SdLogWriter` | frames → SD | append-only、ring buffer、write latency/high-water/drop/error 計數；SD 故障不得卡住採集主迴圈。 |
+| `RadioPublisher` | frames/研究優先級 → RF queue → transmitter adapter | 可降頻/選欄位但保留原 sample 時間/sequence；RF 背壓不阻塞 SD。Profile 只換 encoder/decoder，不改 sensor 語意。 |
+| `HealthReporter` | 各模組計數器 → `HEALTH` frame | 報告感測器失敗、SD 空間/錯誤、ring-buffer 水位、RF queued/sent/drop 等，使缺資料原因可追查。 |
+
+初始採樣頻率沿用[飛行任務數據盤點](../knowledge/data-inventory.md)的候選值：IMU 原始擷取可先看官方 104 Hz 設定，EPS 約 10 Hz、GNSS 約 1 Hz、濕度/壓力/三個溫度先約 1 Hz；TCS 由 1 Hz 資料流檢查起步再提高至最高可信率。這些是規劃值，須實測確認。**採集率、SD 保存率和 RF 傳送率是三種獨立設定**，不可因無線頻寬低就少採/少存研究樣本。
+
+## 待確認後才能凍結的決策
+
+- E220 實際 air rate、UART 資料/封包上限、透明傳輸分段、空中佔用和下行排程。
+- BalloonReceiver 接收介面、成大自建接收器許可及 Base64 raw-log 行為；這些不應阻擋 SD 本機二進位記錄與採集架構設計。
+- IMU driver 的原始輸出位寬/scale、磁力計 ODR、AHRS quaternion 慣例與校正設定。
+- GNSS UTC epoch/date/無效 fix 表示、高度基準，以及 GGA 源時鐘/收樣時間。
+- EPS ADC 實際通道、量程和校正；三顆 DS18B20 ROM ID；光感增益、積分時間和合格頻率。
+- SD 檔案命名/flight ID、ring buffer 容量、低空/高頻 burst 的最壞負載、卡滿和重啟策略。
+- binary frame sequence 與 JSON Schema 每筆 event `sequence` 的對應方式；需分清 SD 記錄完整性、RF 丟包和 RF 選擇性降頻，並確認是否在共同 schema 加 `frame_sequence`/`sample_sequence`。
+- 光感/姿態/必要電力的 RF 傳送最低頻率、Clear 是否下傳、丟包後重同步/keyframe 或請求補傳能力。
+
+## 實作順序與驗收證據
+
+- [ ] 先核准欄位、尺度、sensor ID、CRC 與 record/frame 邊界；保留版本升級方式。
+- [ ] 在一般電腦建立純 C++ 編解碼核心（不依賴 Teensy/SD/E220 函式庫），以定值向量核對 endian、scale、CRC、壞長度/壞 CRC 和錯誤重同步。
+- [ ] 加入 mock sensor adapter、各自排程器、佇列和模擬 SD writer；記錄同速/異速事件及 sensor error 情境。
+- [ ] Teensy 端接上 sensor driver 後，對照原始讀值、時間戳、SD decode 回讀；量 I²C 阻塞、漏樣本、SD 最大寫入延遲和 buffer 高水位。
+- [ ] 比較二進位本機記錄與 canonical JSON event round-trip；不把二進位 bytes 誤當 JSON 或假設 RF 接收端已就緒。
+- [ ] 取得 E220/地面站核准和真實 MTU 後再設定 TX frame batching、頻率/優先序、Base64 相容包裝，量有效吞吐、丟包、airtime 與 backlog。
+- [ ] 最後用全感測器最壞負載驗證不阻塞採集、主要科學資料可送達或有已批准的取回/保存路徑，並將證據連回需求/Test ID。

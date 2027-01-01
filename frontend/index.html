@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0b1018" />
+    <title>Satellight｜任務監控</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="#top" aria-label="Satellight 首頁">
+          <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+          <span class="brand-copy"><strong>SATELLIGHT</strong><small>MISSION CONTROL</small></span>
+        </a>
+        <div class="mission-title">
+          <span class="eyebrow">任務</span>
+          <strong>高空光場觀測 <span class="caret">▾</span></strong>
+        </div>
+        <nav class="view-tabs" id="view-tabs" aria-label="監控資料分類">
+          <button type="button" class="view-tab active" data-view="overview" aria-current="page">總覽</button>
+          <button type="button" class="view-tab" data-view="gnss">GNSS 定位</button>
+          <button type="button" class="view-tab" data-view="sensors">光場 RGB</button>
+          <button type="button" class="view-tab" data-view="environment">環境／電力</button>
+          <button type="button" class="view-tab" data-view="events">事件品質</button>
+        </nav>
+        <div class="topbar-right">
+          <span class="mode-badge"><span class="pulse-dot"></span>模擬資料</span>
+          <button class="icon-button" id="debug-toggle" type="button" aria-expanded="false" aria-controls="debug-panel">
+            <span class="icon-brackets" aria-hidden="true">{ }</span><span>Debug</span>
+          </button>
+          <button class="avatar" type="button" aria-label="操作人員">OP</button>
+        </div>
+      </header>
+
+      <main id="top">
+        <section class="mission-heading" aria-labelledby="page-title">
+          <div>
+            <div class="breadcrumb">任務控制 <span>/</span> 即時監控</div>
+            <h1 id="page-title">即時遙測 <span class="live-pill"><i></i> SIM LIVE</span></h1>
+            <p>畫面使用合成資料；讀值與姿態僅供介面流程預覽。</p>
+          </div>
+          <div class="sim-controls" aria-label="模擬資料控制">
+            <label class="scenario-select">
+              <span>情境</span>
+              <select id="scenario-select" aria-label="選擇模擬情境">
+                <option value="normal">正常上升</option>
+                <option value="stale_sensor">單一感測器停止更新</option>
+                <option value="no_fix">GNSS 無定位</option>
+                <option value="saturated">光感飽和</option>
+                <option value="sequence_gap">封包序號缺口</option>
+                <option value="duplicate">重複事件</option>
+                <option value="radio_down">飛行端資料中斷</option>
+                <option value="stream_down">儀表板資料流中斷</option>
+              </select>
+            </label>
+            <button class="button button-quiet" id="reset-sim" type="button" title="重設模擬資料">重設</button>
+            <button class="button button-primary" id="pause-sim" type="button" aria-pressed="false">
+              <span class="pause-glyph" aria-hidden="true">Ⅱ</span><span id="pause-label">暫停</span>
+            </button>
+          </div>
+        </section>
+
+        <section class="link-status" aria-label="資料鏈路狀態">
+          <div class="link-block">
+            <span class="link-icon radio-icon" aria-hidden="true">⌁</span>
+            <div><span class="eyebrow">飛行端 → 地面站</span><strong id="radio-status">接收中</strong></div>
+            <span class="status-led led-good" id="radio-led"></span>
+          </div>
+          <div class="link-divider" aria-hidden="true"></div>
+          <div class="link-block">
+            <span class="link-icon station-icon" aria-hidden="true">↗</span>
+            <div><span class="eyebrow">地面站 → 儀表板</span><strong id="stream-status">資料流連線中</strong></div>
+            <span class="status-led led-good" id="stream-led"></span>
+          </div>
+          <div class="link-meta"><span class="eyebrow">最後事件</span><strong id="last-packet">剛剛</strong></div>
+          <div class="link-meta"><span class="eyebrow">事件序號</span><strong id="packet-sequence">—</strong></div>
+        </section>
+
+        <div class="alert-banner" id="alert-banner" role="status" aria-live="polite" hidden>
+          <span class="alert-symbol" aria-hidden="true">!</span>
+          <div><strong id="alert-title">資料狀態提醒</strong><span id="alert-message"></span></div>
+          <button class="alert-close" id="alert-close" type="button" aria-label="收合提醒">×</button>
+        </div>
+
+        <section class="summary-grid" aria-label="任務摘要">
+          <article class="summary-card">
+            <div class="card-label"><span>飛行高度</span><span class="mini-icon">↟</span></div>
+            <div class="summary-value"><strong id="altitude-value">—</strong><span>m</span></div>
+            <div class="summary-foot"><span class="soft-dot violet"></span><span id="altitude-foot">模擬上升剖面</span></div>
+          </article>
+          <article class="summary-card">
+            <div class="card-label"><span>定位</span><span class="mini-icon">⌖</span></div>
+            <div class="summary-value compact"><strong id="position-value">—</strong></div>
+            <div class="summary-foot"><span class="soft-dot mint" id="fix-dot"></span><span id="fix-status">GNSS 模擬定位</span></div>
+          </article>
+          <article class="summary-card">
+            <div class="card-label"><span>酬載電壓</span><span class="mini-icon">ϟ</span></div>
+            <div class="summary-value"><strong id="voltage-value">—</strong><span>V</span></div>
+            <div class="summary-foot"><span class="soft-dot mint" id="voltage-dot"></span><span id="voltage-foot">合成健康遙測</span></div>
+          </article>
+          <article class="summary-card">
+            <div class="card-label"><span>光感來源</span><span class="mini-icon">◌</span></div>
+            <div class="summary-value"><strong id="sensor-health">—</strong><span class="summary-suffix">更新中</span></div>
+            <div class="summary-foot"><span class="soft-dot mint" id="health-dot"></span><span id="health-foot">依各來源分別判斷新鮮度</span></div>
+          </article>
+        </section>
+
+        <section class="gnss-view" id="gnss-view" aria-label="GNSS 定位與軌跡" hidden>
+          <article class="panel gnss-map-panel">
+            <div class="panel-heading">
+              <div><span class="eyebrow">GNSS · 飛行路徑</span><h2>定位軌跡</h2></div>
+              <span class="schematic-badge">離線座標圖</span>
+            </div>
+            <div class="gnss-map-wrap">
+              <svg id="gnss-map" viewBox="0 0 800 420" role="img" aria-label="GNSS 模擬座標軌跡圖">
+                <rect class="map-ground" x="0" y="0" width="800" height="420" rx="10" />
+                <g class="map-grid">
+                  <line x1="70" y1="35" x2="70" y2="375"/><line x1="235" y1="35" x2="235" y2="375"/><line x1="400" y1="35" x2="400" y2="375"/><line x1="565" y1="35" x2="565" y2="375"/><line x1="730" y1="35" x2="730" y2="375"/>
+                  <line x1="70" y1="35" x2="730" y2="35"/><line x1="70" y1="120" x2="730" y2="120"/><line x1="70" y1="205" x2="730" y2="205"/><line x1="70" y1="290" x2="730" y2="290"/><line x1="70" y1="375" x2="730" y2="375"/>
+                </g>
+                <g class="map-axis-labels"><text x="70" y="402" id="map-lon-min">經度</text><text x="650" y="402" id="map-lon-max" text-anchor="end"></text><text x="17" y="41" id="map-lat-max"></text><text x="17" y="376" id="map-lat-min"></text></g>
+                <path id="gnss-track-shadow" class="gnss-track-shadow" d="" />
+                <path id="gnss-track" class="gnss-track" d="" />
+                <circle id="gnss-last-point" class="gnss-last-point" cx="0" cy="0" r="5" hidden />
+                <circle id="gnss-position" class="gnss-position" cx="0" cy="0" r="8" hidden />
+              </svg>
+              <div class="map-overlay" id="gnss-map-note">等待有效 GNSS 座標</div>
+            </div>
+            <div class="map-caption"><span><i class="map-legend-line"></i>歷史座標</span><span><i class="map-legend-point"></i>目前定位</span><span>本機繪製，未載入線上底圖</span></div>
+          </article>
+          <div class="gnss-side-column">
+            <article class="panel gnss-detail-panel">
+              <div class="panel-heading"><div><span class="eyebrow">接收狀態</span><h2>定位資料</h2></div><span class="quality-chip" id="gnss-quality-chip">定位中</span></div>
+              <div class="gnss-coordinate"><span>目前座標</span><strong id="gnss-coordinate">—</strong></div>
+              <div class="gnss-metrics">
+                <div class="gnss-metric"><span>高度</span><strong><span id="gnss-altitude">—</span> <small>m</small></strong></div>
+                <div class="gnss-metric"><span>可用衛星</span><strong><span id="gnss-satellites">—</span> <small>顆</small></strong></div>
+                <div class="gnss-metric"><span>HDOP</span><strong id="gnss-hdop">—</strong></div>
+                <div class="gnss-metric"><span>最後更新</span><strong id="gnss-age">—</strong></div>
+              </div>
+              <div class="gnss-datum" id="gnss-datum">高度基準：MSL</div>
+            </article>
+            <article class="panel sky-info-panel">
+              <div class="panel-heading"><div><span class="eyebrow">GNSS 衛星</span><h2>可用顆數</h2></div><span class="satellite-mark" aria-hidden="true">✦</span></div>
+              <div class="sat-count"><strong id="sky-satellite-count">—</strong><span>顆衛星回報於定位事件</span></div>
+              <p>目前資料只有衛星總數，沒有逐顆衛星的方位角與仰角，因此不繪製天空分布圖。取得這些欄位後即可再加衛星天空圖。</p>
+            </article>
+          </div>
+        </section>
+
+        <section class="main-grid" aria-label="即時感測資料">
+          <article class="panel payload-panel" id="payload-panel">
+            <div class="panel-heading">
+              <div><span class="eyebrow">酬載視圖</span><h2>方向與感測器</h2></div>
+              <div class="heading-actions"><span class="schematic-badge">示意模型</span><button class="small-button" id="reset-view" type="button">重設視角</button></div>
+            </div>
+            <div class="payload-stage" id="payload-stage" aria-label="可拖曳旋轉的酬載示意圖">
+              <div class="stage-glow" aria-hidden="true"></div>
+              <div class="axis axis-z" aria-hidden="true"><span>Z</span></div>
+              <div class="axis axis-x" aria-hidden="true"><span>X</span></div>
+              <div class="axis axis-y" aria-hidden="true"><span>Y</span></div>
+              <div class="cube-orbit" id="cube-orbit">
+                <div class="payload-cube">
+                  <button class="cube-face face-front sensor-face" data-sensor="tcs_side_1" type="button" aria-label="選取側面一 RGB 感測器"><i class="rgb-swatch face-rgb" id="color-side-1" aria-label="RGB 顏色示意"></i><small>側面 A</small><strong>TCS-01</strong><span id="cube-side-1">C —</span></button>
+                  <button class="cube-face face-right sensor-face" data-sensor="tcs_side_2" type="button" aria-label="選取側面二 RGB 感測器"><i class="rgb-swatch face-rgb" id="color-side-2" aria-label="RGB 顏色示意"></i><small>側面 B</small><strong>TCS-02</strong><span id="cube-side-2">C —</span></button>
+                  <button class="cube-face face-back sensor-face" data-sensor="tcs_side_3" type="button" aria-label="選取側面三 RGB 感測器"><i class="rgb-swatch face-rgb" id="color-side-3" aria-label="RGB 顏色示意"></i><small>側面 C</small><strong>TCS-03</strong><span id="cube-side-3">C —</span></button>
+                  <div class="cube-face face-left solar-face"><small>太陽能板面</small><strong>無 RGB</strong><span>供電監測</span></div>
+                  <button class="cube-face face-top sensor-face" data-sensor="tcs_top" type="button" aria-label="選取頂面 RGB 感測器"><i class="rgb-swatch face-rgb" id="color-top" aria-label="RGB 顏色示意"></i><small>頂面</small><strong>TCS-T</strong><span id="cube-top">C —</span></button>
+                  <button class="cube-face face-bottom sensor-face" data-sensor="tcs_bottom" type="button" aria-label="選取底面 RGB 感測器"><i class="rgb-swatch face-rgb" id="color-bottom" aria-label="RGB 顏色示意"></i><small>底面</small><strong>TCS-B</strong><span id="cube-bottom">C —</span></button>
+                </div>
+              </div>
+              <span class="drag-hint">拖曳旋轉示意視角</span>
+            </div>
+            <div class="payload-footer">
+              <span><i class="legend-swatch legend-optical"></i> TCS34725 · 5 個方向</span>
+              <span><i class="legend-swatch legend-solar"></i> 太陽能板 · 無 RGB</span>
+              <span class="attitude-note" id="attitude-note">合成姿態示意，未連動模型</span>
+            </div>
+          </article>
+
+          <article class="panel telemetry-panel">
+            <div class="panel-heading">
+              <div><span class="eyebrow">量測摘要</span><h2>感測器狀態</h2></div>
+              <span class="update-note"><span class="soft-dot mint"></span>模擬串流</span>
+            </div>
+            <div class="sensor-list" id="sensor-list" aria-live="polite"></div>
+            <div class="environment-block">
+              <div class="subsection-title"><span>環境與熱響應</span><span class="unit-note">最近有效讀值</span></div>
+              <div class="environment-grid" id="environment-grid"></div>
+            </div>
+          </article>
+        </section>
+
+        <section class="lower-grid" aria-label="趨勢與事件">
+          <article class="panel chart-panel">
+            <div class="panel-heading chart-heading">
+              <div><span class="eyebrow">近期趨勢</span><h2 id="chart-title">Clear 計數 · 選取感測器</h2></div>
+              <div class="chart-tabs" role="group" aria-label="選擇趨勢資料">
+                <button class="chart-tab active" type="button" data-chart="clear">Clear</button>
+                <button class="chart-tab" type="button" data-chart="temperature">溫度</button>
+                <button class="chart-tab" type="button" data-chart="altitude">高度</button>
+              <button class="chart-tab" type="button" data-chart="voltage">電壓</button>
+              </div>
+            </div>
+            <div class="chart-wrap">
+              <div class="chart-y-label" id="chart-unit">計數</div>
+              <svg id="trend-chart" viewBox="0 0 700 190" role="img" aria-label="模擬遙測趨勢圖">
+                <g class="chart-grid-lines"><line x1="42" y1="24" x2="690" y2="24"/><line x1="42" y1="68" x2="690" y2="68"/><line x1="42" y1="112" x2="690" y2="112"/><line x1="42" y1="156" x2="690" y2="156"/></g>
+                <g class="chart-labels"><text x="4" y="28">高</text><text x="4" y="160">低</text><text x="42" y="184">較早</text><text x="650" y="184">現在</text></g>
+                <path id="chart-area" class="chart-area" d="" />
+                <path id="chart-line" class="chart-line" d="" />
+              </svg>
+            </div>
+            <div class="chart-caption"><span><i class="legend-swatch legend-optical"></i><span id="chart-legend">合成資料 · 非絕對光強</span></span><span id="chart-window">模擬時間軸</span></div>
+          </article>
+
+          <article class="panel events-panel">
+            <div class="panel-heading">
+              <div><span class="eyebrow">資料品質</span><h2>最近事件</h2></div>
+              <button class="text-button" id="open-debug" type="button">開啟 Debug <span aria-hidden="true">↗</span></button>
+            </div>
+            <div class="event-list" id="event-list" aria-live="polite"></div>
+          </article>
+        </section>
+
+        <footer class="page-footer">
+          <span>Satellight · MVP 預覽</span>
+          <span>合成遙測不代表實際飛行資料、硬體取樣率或校正結果。</span>
+        </footer>
+      </main>
+
+      <aside class="debug-panel" id="debug-panel" hidden aria-labelledby="debug-title">
+        <div class="debug-header">
+          <div><span class="eyebrow">開發工具</span><h2 id="debug-title">Debug 診斷</h2></div>
+          <button class="icon-button close-debug" id="close-debug" type="button" aria-label="關閉 Debug">×</button>
+        </div>
+        <div class="debug-summary" id="debug-summary"></div>
+        <section class="debug-section"><div class="debug-section-title"><h3>最新合成事件</h3><span class="schema-badge">Schema draft 0.1 · 未驗證</span></div><pre id="event-json">等待模擬事件…</pre></section>
+        <section class="debug-section"><div class="debug-section-title"><h3>事件記錄</h3><button class="text-button" id="clear-events" type="button">清除畫面</button></div><div class="debug-log" id="debug-log"></div></section>
+        <div class="debug-disclaimer">此 MVP 以本機合成事件模擬資料流，未連接串口、無線電、後端或資料庫，也尚未執行 JSON Schema 驗證。</div>
+      </aside>
+      <div class="drawer-scrim" id="drawer-scrim" hidden></div>
+    </div>
+    <script src="app.js" defer></script>
+  </body>
+</html>
