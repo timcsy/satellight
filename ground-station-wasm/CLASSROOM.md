@@ -1,53 +1,19 @@
-# Satellight 學生實驗單
+# Satellight 任務設定
 
-先解壓課堂包，打開根目錄 index.html，保留裡面的 SateLink.zip 給 Arduino IDE 安裝。直接開啟
-SateLink.html，無須啟動伺服器。任務地圖和原始講義練習請開 Satellight/index.html。Teensy 4.1 選 USB Type → Serial。
-直連時保留 115200，原生 USB 忽略速率。電台的 UART 需要核對兩端設定。
-同一時間只開一個序列埠讀取程式。若瀏覽器不支援 Web Serial，可先錄檔再匯入。
+解壓後開啟 index.html 進入任務地面站。Arduino 安裝、封包和程式範例見
+[SateLink 文件](https://timcsy.github.io/SateLink/)。任務與通用版的函式庫同名，
+Arduino IDE 請只安裝本包的 SateLink.zip。通用版標頭 SENSOR，任務版 SECEP。
 
-## 1　自己定義文字
+| 連線 | 設定 |
+| --- | --- |
+| USB 檢查與溫度接收 | SateLink.html，選 Teensy 4.1 的 USB Serial，保留 115200 |
+| 無線溫度接收 | SateLink.html，改選地面接收板的埠，依 UART 讀回值設定，課堂預設 9600、8N1 |
+| 飛行監控、地圖、RX 保存與重建 | Satellight/index.html。離線測試檔為同目錄的 loss.bin |
+| J／K 通訊測試與 BalloonReceiver 文字回放 | Satellight/lab.html。只用模擬資料 |
 
-開啟 TelemetryBasic，先維持 BINARY_MODE 為 0。試著在紙上寫出下一行資料，
-標出標頭、序號、欄位名、數值、小數位和換行。用自己的序列監控視窗核對。
-預設範例持續傳送 26.31。第二行 NA 是讀取失敗的練習，需自行改寫輸出。
-刻意改一個欄位名稱，觀察接收端為何不認得，再還原。地面站選「溫度文字」。
+RadioTemperature 讀取 U4（Pin 2，J5 留空），需 OneWire 和 DallasTemperature。
+USB 始終輸出文字，BINARY_MODE 只影響 Serial2（RX2 腳 7、TX2 腳 8）。
+上傳後會自動送出。改線前斷電，接電台前由助教確認天線、供電、頻率、功率和發射許可。
 
-~~~text
-SECEP,1,TEMP,26.31
-SECEP,2,TEMP,NA
-~~~
-
-## 2　同一筆量測，另一種表示
-
-改成 BINARY_MODE 1，重新上傳，地面站獨立選「SL 二進位」。
-比較原始檔和 CSV。26.31 °C 以百分之一度表示為 2631，十六進位 0A47，
-小端序是 47 0A。找到 SL 起始標誌，從第 21、22 個位元組讀回該數值。
-再試負數。flags 的低三位只有 001 表示有效，NA 不能當零度。
-這個文字介面支援課堂約定的格式，任意字串不會自動變成欄位。
-
-## 3　換成自己的感測器
-
-開啟 Signal。通道 128 在本例代表 ADC 原始計數，來源 7 代表 A0。
-若未接感測器，A0 可能浮動，請勿用於科學分析。先寫下單位、校正、量程、
-取樣率、時間基準及接線。替換 analogRead(A0)，為新物理量選另一個通道
-（128 至 255）。Signal 接受帶正負號的 32 位元整數。多通道共用序號，
-每次開機用新的任務 ID。MultiSensor 示範不同取樣率。
-
-## 4　資料在哪裡消失
-
-在 SateLink.html 分別匯入 cut-46.bin 和 cut-130.bin。比較觸發附近的覆蓋秒數與有效筆數。
-哪一份能支持「事件發生過」？哪一份能支持「這是最高峰」？
-再匯入 loss.bin，觀察 FEC 與量測 CSV。圖上的點只代表實際解出的有效值。
-CSV 內的時間為原始開機毫秒，文字模式沒有採樣時間，依輸入順序顯示。
-請保留原始接收檔。飛行任務還需要獨立的機上儲存與寫入失敗處理，
-USB 範例沒有自動寫入 SD。
-
-## 5　無線溫度實驗
-
-先完成講義的雙向文字與序號測試，在地面開始記錄。改線前斷電。
-助教確認頻率、天線、供電、功率和發射許可後才接電台。上傳程式後會自動送出。
-安裝 OneWire 與 DallasTemperature，開 RadioTemperature。板上 U4 接腳 2，J5 留空。
-USB 文字供發送端留存。Serial2（RX2 腳 7、TX2 腳 8）依課堂預設用 9600、8N1。
-地面站選接收板的埠，關閉占用它的 PuTTY。先比對文字，再切換 BINARY_MODE 與地面端。
-記錄每次的起訖序號，重開機另存。去重核對缺號，讀值失敗的 NA 仍然算收到。
-同步溫度轉換也需要時間，請實測取樣間隔。請勿把延遲一秒視為精確的取樣週期。
+同一埠只開一個接收程式。保留兩端原始紀錄和設定，重啟後另存。NA 表示讀值無效，
+仍算收到。此範例不會自動寫 SD。合成回放、降採樣匯出與重建檔請和原始 RX 分開保存。

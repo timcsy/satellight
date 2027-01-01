@@ -86,10 +86,13 @@
     #flightSide {
       border-top: 3px solid var(--accent);
     }
+    #stream { height: 208px; overflow: auto; }
+    #replay { margin: 20px 0; }
+    #replay summary { cursor: pointer; }
   </style>
   <header>
     <strong>Satellight</strong><span id="mode">模擬 · 不開啟串口</span
-    ><a href="index.html">地面站</a><a href="lesson.html">Arduino 與手算解碼</a>
+    ><a href="index.html">地面站</a><a href="https://timcsy.github.io/SateLink/" target="_blank" rel="noopener">SateLink 文件 ↗</a>
   </header>
   <main>
     <h1>通訊實驗室</h1>
@@ -492,6 +495,26 @@
         <canvas id="track" width="640" height="640"></canvas>
       </article>
     </div>
+    <details id="replay">
+      <summary>BalloonReceiver · 文字回放</summary>
+      <p>
+        同一段 30
+        秒模擬飛行。每個時間窗取各類最後一筆，依序是內溫、七路電壓、GPS。試著從
+        GPS 時間和高度找出兩種取樣間隔漏掉了哪些變化。
+      </p>
+      <div class="row">
+        <select aria-label="回傳間隔" id="rate">
+          <option value="1">每秒</option>
+          <option value="5">每 5 秒</option>
+        </select>
+        <button id="play">播放</button><button id="reset">重播</button
+        ><span id="count"></span>
+      </div>
+      <pre id="stream"></pre>
+      <p>
+        這是合成 RX 紀錄，與上方的通訊設定獨立。按時間窗展示，並未模擬電台延遲。降採樣後，原來的中間讀值無法從文字補回。
+      </p>
+    </details>
   </main>
   <script src="/lab.js"></script>
 </html>

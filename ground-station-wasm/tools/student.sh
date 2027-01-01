@@ -13,10 +13,9 @@ done
 cp CLASSROOM.md "$tmp/SateLink/README.md"
 cp CLASSROOM.md "$tmp/classroom/"
 cp web/classroom.html "$tmp/classroom/index.html"
-cp -R ../../SateLink/site/media "$tmp/classroom/"
 unzip -q dist/Satellight-Offline.zip -d "$tmp/classroom"
 (cd "$tmp";zip -qr classroom/SateLink.zip SateLink -x '*/.DS_Store')
-cp ../../SateLink/dist/SateLink.html tests/data/cut-46.bin tests/data/cut-130.bin tests/data/loss.bin "$tmp/classroom/"
+cp ../../SateLink/dist/SateLink.html "$tmp/classroom/"
 cp "$tmp/classroom/SateLink.zip" dist/SateLink.zip
 rm -f dist/Satellight-Classroom.zip
 (cd "$tmp/classroom";zip -qr "$root/dist/Satellight-Classroom.zip" ./*)

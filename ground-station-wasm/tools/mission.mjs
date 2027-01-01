@@ -48,31 +48,37 @@ for (const [page, js] of Object.entries({
     read("controller.js"),
     read("app.js"),
   ],
-  lab: [bridge, read("experiment.js"), read("lab.js")],
-  lesson: [
-    "const lessonData=" +
-      read("lesson.json") +
-      ";const questions=" +
-      read("workshop.json") +
-      ";",
-    fs.readFileSync("../../SateLink/site/arduino-code.js","utf8"),
-    read("lesson.js"),
-    read("worksheet.js"),
+  lab: [
+    bridge,
+    read("experiment.js"),
+    read("lab.js"),
+    "const replayData=" + read("replay.json") + ";",
+    read("replay.js"),
+  ],
+  workshop: [
+    "const el = (id) => document.getElementById(id);",
+    "const questions=" + fs.readFileSync("teacher/workshop.json", "utf8") + ";",
+    fs.readFileSync("teacher/worksheet.js", "utf8"),
   ],
 })) {
-  const html = read(page + ".html")
+  const teacher = page === "workshop";
+  const html = (
+    teacher
+      ? fs.readFileSync("teacher/workshop.html", "utf8")
+      : read(page + ".html")
+  )
     .replace(
       '<link rel="stylesheet" href="/style.css" />',
-      () => "<style>" + read("style.css") + fs.readFileSync("../../SateLink/site/arduino-code.css","utf8") + "</style>",
+      () => "<style>" + read("style.css") + "</style>",
     )
     .replace(
       /<script src="[^"]+"><\/script>/,
       () =>
-        (page === "lesson" ? "" : '<script src="maps.js"></script>') +
+        (teacher ? "" : '<script src="maps.js"></script>') +
         "<script>\n" +
         js.join("\n;\n") +
         "\n</script>",
     );
-  fs.writeFileSync(out + page + ".html", html);
+  fs.writeFileSync((teacher ? "dist/" : out) + page + ".html", html);
 }
 console.log("Offline pages built, map count", Object.keys(maps).length);

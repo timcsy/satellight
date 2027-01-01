@@ -22,7 +22,11 @@ for (const file of fs.readdirSync(core, { recursive: true })) {
 }
 assert.doesNotMatch(list(core + "dist/SateLink.zip"), app);
 assert.match(list("dist/SateLink.zip"), /src\/Workshop.h/);
-assert.match(list("dist/Satellight-Classroom.zip"), /Satellight\/lesson.html/);
+for (const zip of ["Satellight-Classroom", "Satellight-Offline"]) {
+  const entries = list("dist/" + zip + ".zip");
+  assert.match(entries, /Satellight\/lab.html/);
+  assert.doesNotMatch(entries, /lesson\.html|workshop\.html|media\/|\.mp4/);
+}
 console.log("Dependency and package boundaries OK");
 execFileSync("c++", [
   "-std=c++11",

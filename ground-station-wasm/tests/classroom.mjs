@@ -47,59 +47,29 @@ try {
   for (const width of [390, 1280]) {
     await p.setViewportSize({ width, height: 850 });
     await p.goto(url("index.html"));
-    assert(
-      await p.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-    );
-    for (const link of await p
-      .locator("a")
-      .evaluateAll((as) => as.map((a) => a.getAttribute("href"))))
-      assert(fs.existsSync(file(link)), link);
+    await p.waitForURL(url("Satellight/index.html"));
+    await p.waitForSelector("#nav button");
+    assert.equal(await p.locator("video, #exercise, #sketch").count(), 0);
+    assert.equal(await p.locator('a[href="lab.html"]').count(), 1);
   }
-  assert.equal(await p.locator("video").count(), 4);
-  for (const v of await p.locator("video").all()) {
-    await v.evaluate((video) => {
-      video.preload = "metadata";
-      video.load();
-    });
-    await p.waitForFunction(
-      (video) => video.duration >= 19,
-      await v.elementHandle(),
-      { timeout: 8000 },
-    );
-  }
-  await p.goto(url("Satellight/lesson.html"));
-  assert(await p.locator("#sketch .cpp-keyword").count());
-  await p.fill("#temp", "-0.05");
-  const expected = await p.textContent("#sketch");
-  assert.match(expected, /raw = -5;/);
-  const download = p.waitForEvent("download");
-  await p.click("#save");
-  assert.equal(
-    fs.readFileSync(await (await download).path(), "utf8"),
-    expected + "\n",
-  );
   await p.goto(url("SateLink.html"));
   assert.equal(await p.locator("#baud").inputValue(), "115200");
   await p.selectOption("#baud", "9600");
   await p.selectOption("#format", { index: 1 });
-  await p
-    .locator("#file")
-    .setInputFiles({
-      name: "class.txt",
-      mimeType: "text/plain",
-      buffer: Buffer.from(
-        "SECEP,1,TEMP,26.31\r\n$Temp,0.00\r\nSECEP,3,TEMP,NA\r\n",
-      ),
-    });
+  await p.locator("#file").setInputFiles({
+    name: "class.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from(
+      "SECEP,1,TEMP,26.31\r\n$Temp,0.00\r\nSECEP,3,TEMP,NA\r\n",
+    ),
+  });
   await p.waitForFunction(
     () => document.querySelector("#stats b").textContent === "3",
   );
   assert.match(await p.innerText("#latest"), /NA/);
   assert.deepEqual(errors, []);
   console.log(
-    "Offline classroom, course ZIP, videos, sketch and text import OK",
+    "Offline classroom, course ZIP, mission entry and text import OK",
   );
 } finally {
   await browser.close();

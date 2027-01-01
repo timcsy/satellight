@@ -29,20 +29,9 @@ try {
     await p.click(selector);
     return (await future).path();
   };
-  await open("lesson");
-  for (const raw of [-32768, 0, 32767, 2750]) {
-    const temp = (raw / 100).toFixed(2);
-    await fill("temp", temp);
-    await fill("line", "$Temp," + temp);
-    await click("encode");
-    assert.ok(await p.isVisible("#encoded"));
-  }
-  await fill("quiz", "12 FF FF");
-  await fill("answer", "$Temp,-0.01");
-  await click("check");
-  assert.match(await text("result"), /正確/);
+  await p.goto(pathToFileURL("dist/workshop.html").href);
   const tasks = JSON.parse(
-    fs.readFileSync("web/workshop.json"),
+    fs.readFileSync("teacher/workshop.json"),
   );
   for (const [i, [, , ans]] of tasks.entries()) {
     await select("exercise", String(i));
@@ -52,6 +41,11 @@ try {
   }
   console.log("Workshop", tasks.length, "lesson OK");
   await open("lab");
+  await p.click("#replay summary");
+  assert.match(await text("stream"), /\$Temp,.*[\s\S]*\$ADC,.*[\s\S]*\$GPGGA,/);
+  await select("rate","5");
+  assert.match(await text("count"), /1 \/ 6 /);
+  await p.click("#replay summary");
   async function send(id = "run") {
     await click(id);
     assert.match(await text("status"), /完成|已套用/);

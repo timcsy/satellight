@@ -1,6 +1,6 @@
 # satellight
 
-教師備援版請從 [Rust / WASM 任務地面站](ground-station-wasm/README.md) 開始。此專案引用獨立的 SateLink 0.18，課程、飛行策略、BalloonReceiver 相容性與模擬資料都由本專案維護。
+教師備援版請從 [Rust / WASM 任務地面站](ground-station-wasm/README.md) 開始。此專案引用獨立的 SateLink 0.18，飛行策略、BalloonReceiver 相容性與模擬資料都由本專案維護。
 
 ## 教師版快速入口
 
@@ -9,12 +9,12 @@
 
 | 使用情境 | ground-station-wasm/dist 內的檔案 |
 | --- | --- |
-| 發給學生，含四支中文動畫與五個範例 | Satellight-Classroom.zip，解壓後開啟 index.html |
+| 任務地面站、接收工具與任務版函式庫 | Satellight-Classroom.zip，解壓後開啟 index.html |
 | 教師用完整 Arduino 範例 | Satellight-Arduino.zip |
 | 只使用任務地面站 | Satellight-Offline.zip |
 
 課堂包中的 SateLink.zip 和教師套件同名，請擇一安裝。
-請先以 Teensy 4.1 的 USB Serial 驗證文字，再進行課堂電台實驗。
+Arduino 教學、動畫與通用規格請看 [SateLink](https://timcsy.github.io/SateLink/)。
 含工作坊底圖的本機套件請按授權範圍使用。
 
 ## 專案結構

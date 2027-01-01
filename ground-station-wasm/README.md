@@ -1,18 +1,16 @@
 # Satellight 任務模組 0.18
 
-課堂包先開根目錄 index.html。只使用任務站時，從 Satellight/index.html 開始。保留同層 maps.js、lab.html 與 lesson.html。
-新版使用 Rust 原生或 Wasm 核心，網頁用 JavaScript 處理畫面、Web Serial、IndexedDB、ZIP 與練習流程。
+課堂包先開根目錄 index.html。只使用任務站時，從 Satellight/index.html 開始。保留同層 maps.js 和 lab.html。
+新版使用 Rust 原生或 Wasm 核心，網頁用 JavaScript 處理畫面、Web Serial、IndexedDB、ZIP 與通訊模擬。
 離線使用不需要安裝 Python、資料庫服務或開啟舊站。建置前不需下載任何地圖。
 
-## 課堂流程
+## 任務操作
 
 1. 通訊實驗室的飛行端、地面端獨立設定。先用文字做終端對話、Hello、溫度、GPS、監控與 ADC。
    先預測發生缺號或欄位錯置時會看到什麼，再揭露結果。改接收端規則重解，核對 RX 位元組沒有改變。
 2. 切換單端，觀察不匹配；兩端切換後用同一套情境比較大小、無效值、重複與 CRC。
    GPS 有競爭句型、壞校驗、半行和未定位。RMC 沒有高度，不自動補零轉為完整 GNSS。
-3. 「Arduino 與手算解碼」先自行輸入完整一行，再查看序列化、下載 .ino 和練習反向解讀。
-   工作坊 23 題保留原題及檢核值，請先完成自己的程式，版本與觀察可隨 JSON 下載。
-   練習只模擬指定欄位，不編譯學生程式或開實體串口。
+3. 通訊實驗室底部可展開 BalloonReceiver 文字回放，對照 1 秒和 5 秒間隔的合成 RX。
 4. 地面站的六頁依序觀察地圖與四元數姿態、五面光感和 IMU、電源與自訂欄位、
    通訊品質及計數器、任務歷史、接收設定。內建 12 個正常與故障情境。
    模擬只用合成值，指令只記錄在模擬任務，不控制硬體。實體 ADC 需另填每通道倍率與偏移。
@@ -92,6 +90,9 @@ git -C ../../SateLink checkout --detach "$(cat SateLink.rev)"
 通用範例由上游產生，任務端只套用 SECEP 標頭、事件判定與 profile 標頭檔。
 保留 SatellightText、UnitJ、UnitK。請勿直接修改 dist。升級時更新提交檔，核對 API、格式及新範例，再完整驗收。
 
-學生使用 dist/Satellight-Classroom.zip 內的 SateLink.zip，請勿同時安裝同名的通用庫。先用課堂文字，再切換二進位。通用檢視器顯示事件代碼，任務站提供事件說明和地圖。歷史研究、舊版模擬和舊教材在 history，留給教師追溯。
+學生使用 dist/Satellight-Classroom.zip 內的 SateLink.zip，請勿同時安裝同名的通用庫。通用檢視器顯示事件代碼，任務站提供事件說明和地圖。歷史研究和舊版模擬在 history。
+
+[通用文件與教學](https://timcsy.github.io/SateLink/) 由 SateLink 維護。
+本機建置另產生 dist/workshop.html 供教師核對 23 題，兩個發放包均不含題庫。
 
 執行 node tests/boundary.mjs 檢查核心與套件邊界。教師分支 CI 自動讀取鎖定的提交。本機開發不需要遠端。
