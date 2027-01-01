@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import archive
+import br_export
 from station import Station, ports
 
 BASE = Path(__file__).resolve().parent
@@ -189,6 +190,12 @@ class Handler(BaseHTTPRequestHandler):
         folder = st.root / name
         if path == "/index":
             return self.send(folder / "index.csv", "text/csv", name=name + "-index.csv")
+        if path == "/balloonreceiver":
+            interval = int(q.get("interval", 1))
+            content = br_export.export_folder(folder, interval, int(q.get("temp", 18)))
+            return self.send(
+                content, "application/zip", name=f"{name}-BR-{interval}s.zip"
+            )
         if path == "/raw":
             return self.send(
                 folder / "rx.bin", "application/octet-stream", name=name + ".bin"

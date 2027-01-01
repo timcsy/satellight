@@ -113,6 +113,21 @@ def check(browser, origin):
     expect(at("#events")).to_contain_text("SIM ONLY SAFE")
     click("#navarchive")
     click("#refresh")
+    import json
+    import zipfile
+
+    page.select_option("#brTemp", "19")
+    page.select_option("#brInterval", "2")
+    with page.expect_download() as dl:
+        click("#brDownload")
+    with zipfile.ZipFile(dl.value.path()) as z:
+        meta = json.loads(z.read("manifest.json"))
+        assert (
+            meta["temperature"] == "Tout"
+            and meta["interval_s"] == 2
+            and meta["simulated"]
+        )
+        assert b"$Temp," in z.read(meta["rx"])
     for link in at("#downloads a").all():
         with page.expect_download() as dl:
             link.click()

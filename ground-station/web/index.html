@@ -120,6 +120,38 @@
         <div id="downloads" class="row"></div>
       </article>
       <article>
+        <h2>BalloonReceiver 教學回放包</h2>
+        <p>
+          從上方正在檢視的整場任務產生低頻文字。保留 RX、BR
+          分段、GPGGA、回放時間索引和來源說明。模擬資料會明確標記。
+        </p>
+        <div class="row">
+          <label
+            >每隔<select id="brInterval">
+              <option value="1">1 秒</option>
+              <option value="2">2 秒</option>
+              <option value="5" selected>5 秒</option>
+              <option value="10">10 秒</option>
+              <option value="30">30 秒</option>
+              <option value="60">60 秒</option>
+            </select></label
+          >
+          <label
+            >$Temp 來源<select id="brTemp">
+              <option value="18">內部溫度</option>
+              <option value="19">外部溫度</option>
+              <option value="20">散熱片</option>
+            </select></label
+          >
+          <button id="brDownload">下載文字回放包</button>
+        </div>
+        <p>
+          使用解壓後的 SerialPortRx
+          檔回放。無效定位與不完整的七路電壓會略過。已匯入的舊文字請直接下載 RX
+          原始檔。
+        </p>
+      </article>
+      <article>
         <h2>離線匯入</h2>
         <p>
           另建回放任務，原始檔完整保存。舊文字每行以 0.25

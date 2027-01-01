@@ -368,6 +368,9 @@ function update() {
       .filter(([t]) => t > (cleared[data.session] || 0))
       .map(([t, k, x]) => [clock(t), k, x]),
   );
+  if (!$("brDownload").dataset.busy)
+    $("brDownload").disabled =
+      !data.session || data.session.endsWith("-legacy");
   $("sessionName").textContent = data.session || "未選取任務";
   $("downloads").innerHTML = data.session
     ? Object.entries({
@@ -984,3 +987,32 @@ setInterval(() => {
   } else if (!playing) carry = 0;
   poll();
 }, 250);
+
+$("brDownload").onclick = async () => {
+  const button = $("brDownload"),
+    name = data.session,
+    interval = $("brInterval").value;
+  button.dataset.busy = "1";
+  button.disabled = true;
+  try {
+    const response = await fetch(
+      "/balloonreceiver?" +
+        new URLSearchParams({
+          session: name,
+          interval,
+          temp: $("brTemp").value,
+        }),
+    );
+    if (!response.ok) throw Error((await response.json()).error);
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(await response.blob());
+    link.download = name + "-BR-" + interval + "s.zip";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    delete button.dataset.busy;
+    button.disabled = false;
+  }
+};
