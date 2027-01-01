@@ -5,6 +5,7 @@ import struct
 from binascii import crc_hqx
 from collections import Counter
 
+import recovery
 import sensor_stream
 import temperature_batch
 from receiver import Frame, GNSS, HEADER, SYNC
@@ -17,6 +18,7 @@ NAMES = {
     230: "XOR_PARITY",
     232: "EVENT_INVENTORY",
     234: "ARQ_HISTORY",
+    235: "SIMPLEX_HISTORY",
     sensor_stream.TYPE: "SENSOR_BATCH",
     1: "SESSION",
     16: "LIGHT",
@@ -165,6 +167,8 @@ class Decoder:
     def __init__(self, sim):
         self.sim = sim
         self.last = {}
+        self.gps_time = {}
+        self.fast_gps_samples = 0
         self.stats = Counter()
         self.values = {}
         self.times = {}
@@ -196,12 +200,29 @@ class Decoder:
             if k == 32 or (k == sensor_stream.TYPE and f.payload[:1] == b"\x01"):
                 self.values["fix"] = 0
             return
+        if recovery.is_gps(f):
+            self.gps_time[f.flight_id] = f.uptime_ms
         self.values.update(changes)
         self.times.update(dict.fromkeys(changes, now))
 
     def parse(self, f):
         k, p = f.kind, f.payload
         out = {}
+        if k == recovery.COPY and p[:1] == b"\x03":
+            origin, _ = recovery.unwrap(f)
+            previous = self.gps_time.get(f.flight_id)
+            if previous is not None and not (
+                0 < ((origin.uptime_ms - previous) & 0xFFFFFFFF) < 2**31
+            ):
+                return {}
+            if origin.flags & 7 != 1:
+                return {}
+            result = self.parse(origin)
+            self.gps_time[f.flight_id] = origin.uptime_ms
+            self.fast_gps_samples += (
+                origin.payload[2] if origin.kind == sensor_stream.TYPE else 1
+            )
+            return result
         if k == sensor_stream.TYPE:
             channel, _, rows = sensor_stream.unpack(p, f.uptime_ms)
             v = rows[-1][1]

@@ -9,7 +9,10 @@ File journal;
 #ifndef SATELINK_ARQ
 #define SATELINK_ARQ 0
 #endif
-const bool selectiveRepeat=SATELINK_ARQ;
+#ifndef SATELINK_HYBRID
+#define SATELINK_HYBRID 0
+#endif
+const bool selectiveRepeat=SATELINK_ARQ || SATELINK_HYBRID;
 const bool duplex=selectiveRepeat; // set true independently for E7-only feedback
 RecoveryLink<File> linkOut(journal,1,384,2048,duplex);
 FlightState state;
@@ -25,6 +28,7 @@ void haltLog(){
 }
 void setup(){
   linkOut.selective=duplex && selectiveRepeat;
+  if(SATELINK_HYBRID) linkOut.enableHybrid(384,32);
   pinMode(LED_BUILTIN,OUTPUT);
   Serial1.begin(115200);
   if(!SD.begin(10) || SD.exists("RAW.BIN") || SD.exists("EVENT.BIN")) haltLog();

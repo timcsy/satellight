@@ -1,6 +1,7 @@
 #pragma once
 #include "Downlink.h"
 #include "SelectiveRepeat.h"
+#include "HybridPolicy.h"
 
 namespace SateLink {
 namespace recovery {
@@ -89,6 +90,43 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
   uint32_t copyAt_=0;
   uint8_t turn_=0;
   bool bad_=false;
+  // Separate SD cursor: never consume selective-ACK state in blind mode.
+  Window blind_[6];
+  uint8_t blindCount_=0,blindLength_=0;
+  uint32_t blindCursor_=0;
+  bool blindSecond_=false;
+  uint8_t gps_[128],gpsLength_=0,block_=6;
+  uint32_t gpsCredit_=0,lastEmission_=0;
+  bool gpsPayment_=false;
+  void nextBlind(){
+    if(!blindSecond_ && repeatMotion)blindSecond_=true;
+    else {
+      blindSecond_=false;--blindCount_;
+      memmove(blind_,blind_+1,blindCount_*sizeof(Window));
+    }
+    blindCursor_=0;
+  }
+  void blindLoad(){
+    if(!blindCount_ || blindLength_ || bad_)return;
+    Window &w=blind_[0];
+    if(now_-w.start<25000UL)return;
+    if(blindCursor_<w.first)blindCursor_=w.first;
+    if(blindCursor_>=records_){nextBlind();return;}
+    if(!readSlot(blindCursor_++))return;
+    uint32_t t=recovery::get(historical_+13);
+    if(t-w.start<=w.end-w.start){
+      if(blindSecond_ && historical_[19]!=4 && historical_[19]!=5)return;
+      blindLength_=historyLen_;
+    } else if(t-w.end<0x80000000UL)nextBlind();
+  }
+  void resumeSelective(){
+    // A partially loaded blind slot must not alias the next SD read.
+    if(blindLength_)--blindCursor_;
+    blindLength_=0;
+    for(auto &p:arq.pages) if(p.ready){
+      p.pending=0;p.activity=now_-4000;
+    }
+  }
   void advance(){
     if(!second_ && repeatMotion && estimate.rate>=480){
       second_=true;
@@ -153,13 +191,21 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
         ++p.probes;p.activity=now_;arq.which=1-index;turn_=0;
         return extra(radio,0xe8,p.count,p.description,n);
       }
+      if(hybrid.enabled && p.reported && p.missing){
+        bool exhausted=true;
+        for(uint8_t i=0;i<p.count;++i)
+          if((p.missing&(1UL<<i)) && p.attempts[i]<hybrid.retryLimit())exhausted=false;
+        if(exhausted){++arq.abandoned;p=SelectiveRepeat::Page{};continue;}
+      }
       for(uint8_t offset=0;offset<p.count;++offset){
         uint8_t i=(offset+p.cursor)%p.count;
-        if(!p.needed(i,now_))continue;
+        if(!p.needed(i,now_,hybrid.retryMs()))continue;
+        if(hybrid.enabled && p.attempts[i]>=hybrid.retryLimit())continue;
         if(room<p.lengths[i])return 0;
         if(!readSlot(p.slot[i]))return 0;
         if(room<historyLen_)return 0;
         if(p.sentAt[i])++arq.retries;
+        ++p.attempts[i];
         p.sentAt[i]=now_+1;
         p.pending&=~(1UL<<i);
         p.cursor=(i+1)%p.count;
@@ -194,8 +240,15 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
   template<class Port> bool emit(Port &radio,uint8_t *b,uint8_t n,bool check=false){
     using namespace SatellightText::detail;
     put(b+9,wireSeq_++,4);seal(b,n-2);
-    credit_-=uint32_t(n)*1000;
+    uint32_t cost=uint32_t(n)*1000;
+    if(gpsPayment_){
+      uint32_t paid=cost<gpsCredit_ ? cost : gpsCredit_;
+      gpsCredit_-=paid;cost-=paid;
+    }
+    credit_-=cost;
+    if(hybrid.enabled){hybrid.sent+=n;lastEmission_=now_;}
     if(!check && fec) {
+      if(!group_)block_=hybrid.groupSize();
       for(uint8_t i=0;i<n;++i) parity_[i]^=b[i];
       if(n>longest_) longest_=n;
       ++group_;
@@ -216,7 +269,7 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
     size_t write(uint8_t *b,size_t n) {
       Traffic c=traffic(b,n);
       bool ok=self.emit(port,b,n);
-      if(self.redundancy && (c==Fix || (c==Health && self.now_-self.copyAt_>=2000)) && (!self.copyLen_ || c==Fix)){
+      if(self.redundancy && (c==Fix || ((!self.hybrid.enabled || self.hybrid.deficit>=24) && c==Health && self.now_-self.copyAt_>=2000)) && (!self.copyLen_ || c==Fix)){
         memcpy(self.copy_,b,n);self.copyLen_=n;self.copyAt_=self.now_;
       }
       ++self.turn_;
@@ -225,6 +278,14 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
   };
  public:
   RateEstimate estimate;
+  HybridPolicy hybrid;
+  uint32_t gpsReplaced=0,blindFrames=0;
+  // Set once before the first tick. Unused credit spills into ordinary traffic.
+  void enableHybrid(uint16_t simplexRate=384,uint16_t gpsBytesPerSec=32){
+    hybrid.enabled=true;selective=true;estimate.automatic=true;
+    hybrid.safeRate=simplexRate<96 ? 96 : simplexRate;hybrid.gpsRate=gpsBytesPerSec;
+  }
+  uint16_t budget() const {return hybrid.fallback ? hybrid.safeRate : estimate.rate;}
   SelectiveRepeat arq;
   bool selective=false;
   // Accept interleaved E7 rate reports and E9 missing bitmaps.
@@ -239,9 +300,18 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
         if(n && arq.used<n)return false;
         if(n && recovery::valid(b,n) && b[4]==1 && recovery::get(b+5)==flight_){
           arq.used=0;
-          if(n==29)return arq.accept(recovery::get(b+19),recovery::get(b+9),recovery::get(b+23),now);
+          if(n==29){
+            bool accepted=arq.accept(recovery::get(b+19),recovery::get(b+9),recovery::get(b+23),now);
+            if(accepted && hybrid.enabled)hybrid.acknowledge(now);
+            return accepted;
+          }
           bool ok=false;
           for(uint8_t i=0;i<23;++i)ok=estimate.feed(b[i],now,flight_);
+          if(ok){
+            bool was=hybrid.fallback;
+            hybrid.report(now,recovery::get(b+19,2));
+            if(was && !hybrid.fallback)resumeSelective();
+          }
           return ok;
         }
       }
@@ -258,18 +328,36 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
     if(count_==6){++skippedEvents;return;}
     // Five seconds before, fifteen after, plus four for a closing GPS batch.
     windows_[count_++]={records_>256 ? records_-256 : 0,now-5000,now+19000};
+    if(hybrid.enabled && blindCount_<6) blind_[blindCount_++]=windows_[count_-1];
   }
   void tick(uint32_t now,const FlightState &state){
     estimate.poll(now);
+    hybrid.poll(now);
+    hybrid.watch(now,arq.pages[0].probes || arq.pages[1].probes);
     uint32_t dt=now-now_;now_=now;
     if(dt>2000)dt=2000;
-    credit_+=dt*estimate.rate;
+    uint32_t earned=dt*budget();
+    if(hybrid.enabled){
+      uint32_t share=dt*hybrid.gpsRate;
+      if(share>earned/2)share=earned/2;
+      if(share>128000UL-gpsCredit_)share=128000UL-gpsCredit_;
+      gpsCredit_+=share;earned-=share;
+    }
+    credit_+=earned;
     if(credit_>172000UL) credit_=172000UL;
     if(replay && state.active(now)!=Quiet && (!triggered_ || state.since!=lastEvent_)){
       mark(state.since);lastEvent_=state.since;triggered_=true;
     }
     live_.tick(now,state);
-    if(replay){if(selective)inventory();else load();}
+    if(replay){
+      if(hybrid.fallback)blindLoad();
+      else if(selective){
+        inventory();
+        if(!count_ && !arq.pages[0].count && !arq.pages[1].count){
+          blindCount_=0;blindSecond_=false;blindCursor_=0;
+        }
+      } else load();
+    }
   }
   size_t write(const uint8_t *p,size_t n){
     if(n<21 || n>128 || recovery::get(p+5)!=flight_)return 0;
@@ -279,26 +367,60 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
       if(records_>=33554431UL || store_.write(padded,128)!=128) bad_=true;
       else ++records_;
     }
+    if(hybrid.enabled && traffic(p,n)==Fix){
+      if(gpsLength_)++gpsReplaced;
+      memcpy(gps_,p,n);gpsLength_=n;return n;
+    }
     return live_.write(p,n);
   }
   template<class Port> bool send(Port &radio){
     uint16_t room=credit_/1000;
-    if(group_==6){
+    if(group_==block_){
       if(room<longest_+22)return false;
       bool ok=extra(radio,0xe6,group_,parity_,longest_);
       memset(parity_,0,sizeof parity_);group_=longest_=0;
       return ok;
     }
-    if(selective && replay && !bad_ && estimate.online && (turn_>=3 || !live_.pending())){
+    if(gpsLength_){
+      // The last packet may have drained the radio FIFO. Guard the next
+      // position fix even when the local token bucket has filled meanwhile.
+      uint16_t pacing=hybrid.safeRate;
+      if(pacing && now_-lastEmission_<2000 && (now_-lastEmission_)*pacing<gpsLength_*1000UL)return false;
+      if(credit_+gpsCredit_<gpsLength_*1000UL)return false;
+      Sender<Port> sender={*this,radio};
+      uint8_t n=gpsLength_;gpsLength_=0;gpsPayment_=true;
+      bool ok=sender.write(gps_,n)==n;
+      gpsPayment_=false;
+      return ok;
+    }
+    if(hybrid.ackStall && estimate.online){
+      // Rate reports can still arrive when only E9 is broken.
+      for(auto &p:arq.pages) if(p.ready && p.probes && now_-p.activity>=8000){
+        uint8_t n=8+6*p.count;
+        if(room<n+22)return false;
+        p.activity=now_;
+        return extra(radio,0xe8,p.count,p.description,n);
+      }
+    }
+    if(hybrid.fallback && blindLength_ && (turn_>=1 || !live_.pending())){
+      if(room<blindLength_)return false;
+      uint8_t n=blindLength_;blindLength_=0;turn_=0;
+      historical_[3]=0xeb;
+      ++blindFrames;
+      return emit(radio,historical_,n);
+    }
+    if(!hybrid.fallback && selective && replay && !bad_ && estimate.online && (turn_>=3 || !live_.pending())){
       int status=service(radio,room);
       if(status>=0)return status==1;
     }
     bool back=loaded_ && replay && estimate.online;
-    bool spare=copyLen_ && redundancy && estimate.online && now_-copyAt_>=350;
+    bool spare=copyLen_ && redundancy && (estimate.online || hybrid.fallback) && now_-copyAt_>=350;
     if(spare && (!back || turn_%4!=3) && (turn_>=2 || !live_.pending())){
       if(room<copyLen_+22)return false;
       uint8_t n=copyLen_;copyLen_=0;
-      return extra(radio,0xe5,1,copy_,n);
+      bool fresh=hybrid.enabled && traffic(copy_,n)==Fix &&
+                 now_-recovery::get(copy_+13)<=1000;
+      return extra(radio,0xe5,fresh ? 3 : 1,copy_,n);
     }
     if(back && (turn_>=3 || !live_.pending())){
       if(room<historyLen_+22)return false;

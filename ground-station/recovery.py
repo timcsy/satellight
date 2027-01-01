@@ -10,6 +10,7 @@ from receiver import HEADER, SYNC, Frame
 
 COPY, PARITY, REPORT = 229, 230, 231
 INVENTORY, SELECT, HISTORICAL = 232, 233, 234
+BLIND = 235
 MASK = 0xFFFFFFFF
 
 
@@ -42,30 +43,38 @@ def checked(b, flight):
 
 
 def unwrap(f):
-    if f.kind == HISTORICAL:
+    if f.kind in (HISTORICAL, BLIND):
         return Frame(
             ss.TYPE, f.flags, f.flight_id, f.sequence, f.uptime_ms, f.payload
-        ), "arq"
+        ), ("arq" if f.kind == HISTORICAL else "simplex")
     if f.kind != COPY:
         return f, "live"
-    if f.flags != 1 or not f.payload or f.payload[0] not in (1, 2):
+    if f.flags != 1 or not f.payload or f.payload[0] not in (1, 2, 3):
         raise ValueError("copy")
     original = checked(f.payload[1:], f.flight_id)
     if original.kind == COPY or (f.payload[0] == 2 and original.kind != ss.TYPE):
         raise ValueError("recursive copy")
+    if f.payload[0] == 3:
+        if not is_gps(original) or (f.uptime_ms - original.uptime_ms) & MASK > 1000:
+            raise ValueError("invalid fast GPS copy")
+        return original, "gps_copy"
     return original, ("redundant" if f.payload[0] == 1 else "replay")
+
+
+def is_gps(f):
+    return f.kind == 32 or (f.kind == ss.TYPE and f.payload[:1] == b"\x01")
 
 
 def repair(parity, index):
     if (
         parity.flags != 1
         or not 22 <= len(parity.payload) <= 151
-        or parity.payload[0] != 6
+        or parity.payload[0] not in (6, 10, 12)
     ):
         raise ValueError("parity")
     x = bytearray(parity.payload[1:])
     missing = []
-    for i in range(6, 0, -1):
+    for i in range(parity.payload[0], 0, -1):
         seq = (parity.sequence - i) & MASK
         f = index.get((parity.flight_id, seq))
         if f is None:
@@ -116,9 +125,14 @@ def rebuild(frames):
             continue
         try:
             f, mode = unwrap(packet)
-            rank = {"live": 0, "redundant": 2, "replay": 4, "arq": 4}[mode] + int(
-                key in recovered
-            )
+            rank = {
+                "live": 0,
+                "redundant": 2,
+                "gps_copy": 2,
+                "replay": 4,
+                "arq": 4,
+                "simplex": 4,
+            }[mode] + int(key in recovered)
             if key in recovered:
                 mode = "fec+" + mode
             identity = (f.flight_id, f.kind, f.uptime_ms, f.flags, f.payload)
@@ -315,9 +329,14 @@ class SelectiveFeedback:
             if f.kind != PARITY:
                 self._content(f)
             # Also try a parity frame that arrived before the last data member.
-            for i in [0] if f.kind == PARITY else range(1, 7):
+            for i in [0] if f.kind == PARITY else range(1, 13):
                 parity = self.index.get((f.flight_id, (f.sequence + i) & MASK))
-                if parity and parity.kind == PARITY:
+                if (
+                    parity
+                    and parity.kind == PARITY
+                    and parity.payload
+                    and i <= parity.payload[0]
+                ):
                     fixed = repair(parity, self.index)
                     if fixed:
                         self.index[(fixed.flight_id, fixed.sequence)] = fixed

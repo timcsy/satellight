@@ -245,6 +245,7 @@ class Run:
             ts=d.times,
             stats=stats,
             types=self.rx.types,
+            fast_gps_samples=d.fast_gps_samples,
             hex=d.hex,
             total=sum(self.rx.types.values()),
             seq=d.last,

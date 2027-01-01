@@ -10,16 +10,16 @@ struct SelectiveRepeat {
     uint32_t id, missing, lastReport, activity, pending;
     uint32_t slot[20];
     uint32_t sentAt[20];
-    uint8_t lengths[20];
+    uint8_t lengths[20], attempts[20];
     uint8_t description[128]; // page number, event start, 20 x (dt,kind,id,CRC)
     uint8_t count,probes,cursor,rounds;
     bool ready,reported;
     bool announce(uint32_t now) const {
       return ready && (!probes || now-activity>=4000);
     }
-    bool needed(uint8_t i,uint32_t now) const {
+    bool needed(uint8_t i,uint32_t now,uint16_t wait=1800) const {
       return reported && (pending&(1UL<<i)) &&
-        (!sentAt[i] || now-(sentAt[i]-1)>=1800);
+        (!sentAt[i] || now-(sentAt[i]-1)>=wait);
     }
   } pages[2]={};
   uint32_t next=0,abandoned=0,confirmed=0,retries=0,requested=0;

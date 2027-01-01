@@ -27,9 +27,9 @@ struct Radio {
   size_t write(const uint8_t *p,size_t n){
     sent+=n;
     if(p[3]==232)manifests+=n;
-    if(p[3]==234)back+=n;
+    if(p[3]==234 || p[3]==235)back+=n;
     if(p[3]==230)parity+=n;
-    if(p[3]==229)(p[19]==1?copies:back)+=n;
+    if(p[3]==229)(p[19]!=2?copies:back)+=n;
     if(down || tokens<n*1000){++blocked;return n;}
     tokens-=n*1000;
     seed=seed*1664525u+1013904223u;
@@ -55,8 +55,19 @@ int main(int argc,char **argv){
   RecoveryLink<Journal,16> enhanced(journal,1,384,2048,true);
   enhanced.fec=mode&1;enhanced.redundancy=mode&2;enhanced.replay=mode&4;enhanced.repeatMotion=mode&2;
   enhanced.selective=mode&16;
+  if(mode&32)enhanced.enableHybrid();
   Downlink<16,128> original(rate);
   if(r.interactive){
+    HybridPolicy h;
+    h.enabled=true;h.poll(0xffffff00);
+    h.poll(4744);assert(!h.fallback);
+    h.poll(4745);assert(h.fallback);
+    h.report(5000,200);assert(h.fallback);
+    h.report(7000,200);assert(!h.fallback && h.recoveries==1);
+    h.sent=2000;h.report(9000,10);
+    assert(h.groupSize()==6 && h.retryMs()==1100 && h.retryLimit()==10);
+    for(unsigned i=1;i<=8;i++){h.sent=400;h.report(9000+i*2000,200);}
+    assert(h.groupSize()==12 && h.retryMs()==2200);
     SelectiveRepeat a;
     auto &p=a.pages[0];
     p.id=4;p.count=5;p.probes=1;p.ready=true;
@@ -72,6 +83,12 @@ int main(int argc,char **argv){
     assert(!a.accept(4,2,1,6));
   }
   FlightState state;state.phase=Ascent;
+  FILE *diagnostics=nullptr;
+  if(mode&32){
+    diagnostics=fopen("link.csv","w");
+    assert(diagnostics);
+    fprintf(diagnostics,"ms,simplex,budget,deficit,group,retry_ms,transitions,recoveries,blind_frames,gps_replaced\n");
+  }
   FILE *source=fopen("source.bin","rb"),*trace=fopen("trace.csv","w");
   assert(source && trace);
   fprintf(trace,"ms,capacity,estimated,delivered_Bps\n");
@@ -119,10 +136,16 @@ int main(int argc,char **argv){
       assert((mode?enhanced.write(frame,n):original.write(frame,n))==n);
       have=fread(frame,1,19,source)==19;
     }
+    if(diagnostics && t%500==0){
+      auto &h=enhanced.hybrid;
+      fprintf(diagnostics,"%u,%d,%u,%u,%u,%u,%lu,%lu,%lu,%lu\n",t,h.fallback,enhanced.budget(),h.deficit,h.groupSize(),h.retryMs(),
+        (unsigned long)h.switches,(unsigned long)h.recoveries,(unsigned long)enhanced.blindFrames,(unsigned long)enhanced.gpsReplaced);
+    }
     if(mode) while(enhanced.send(r)){}
     else while(original.send(r)){}
   }
   assert(!have && enhanced.good() && !enhanced.errors);
+  if(diagnostics)fclose(diagnostics);
   fclose(r.rx);fclose(trace);fclose(source);
   std::sort(r.delays.begin(),r.delays.end());
   unsigned p95=r.delays.empty()?0:r.delays[r.delays.size()*95/100];

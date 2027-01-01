@@ -62,7 +62,13 @@ def exchange(dest, rate, loss, gap, mode, seed, reverse):
                         continue
                     up += len(b)
                     lost = (
-                        rng.randrange(100) < reverse
+                        rng.randrange(100) < min(100, reverse)
+                        and (reverse != 101 or 1140000 <= t < 1200000)
+                        and (reverse != 102 or b[3] == rec.SELECT)
+                        and (
+                            reverse != 103
+                            or (b[3] == rec.SELECT and 1140000 <= t < 1200000)
+                        )
                         or 1105400 <= t < 1105400 + gap * 1000
                     )
                     if b[3] == rec.SELECT:
@@ -101,13 +107,13 @@ def exchange(dest, rate, loss, gap, mode, seed, reverse):
     return [*map(int, line.split()), up, upLost]
 
 
-def measure(dest, src, cases):
+def measure(dest, src, cases, modes=(7, 23)):
     allowed = {test_radio.identity(f) for f in src}
     truth = replay.samples(rec.rebuild(src)[0])
     total = replay.events(truth)
     rows = []
     for rate, loss, gap, seed, reverse in cases:
-        for mode in (7, 23):
+        for mode in modes:
             (
                 manifest,
                 pages,
@@ -173,6 +179,45 @@ def measure(dest, src, cases):
                 "abandoned": gaveup,
                 "gps_p95_ms": delay,
             }
+            if 55 in modes:
+                from telemetry import Decoder
+
+                display = Decoder(True)
+                for frame in received:
+                    if rec.is_gps(frame) or frame.kind == rec.COPY:
+                        display.consume(frame, frame.sequence)
+                assert not display.stats["malformed"]
+                gps_total = sum(n for (_, k, *_), n in truth.items() if k == 1)
+                row["gps_display_pct"] = (
+                    100 * (gps + display.fast_gps_samples) / gps_total
+                )
+                row["fast_samples"] = display.fast_gps_samples
+                diag = {}
+                if mode == 55:
+                    with (dest / "link.csv").open() as file:
+                        diag = list(csv.DictReader(file))[-1]
+                for key in (
+                    "transitions",
+                    "recoveries",
+                    "blind_frames",
+                    "gps_replaced",
+                ):
+                    row[key] = int(diag.get(key, 0))
+                row["gps_final_pct"] = (
+                    100
+                    * sum(n for (_, k, *_), n in got.items() if k == 1)
+                    / sum(n for (_, k, *_), n in truth.items() if k == 1)
+                )
+                if (
+                    rate == 768
+                    and loss == 10
+                    and gap == 20
+                    and seed == 1
+                    and reverse in (0, 100, 101)
+                ):
+                    (dest / f"rx-{reverse}-{mode}.bin").write_bytes(wire)
+                    if mode == 55:
+                        shutil.copy(dest / "link.csv", dest / f"link-{reverse}.csv")
             rows.append(row)
             if (rate, loss, gap, reverse, seed) == (768, 10, 20, 0, 1):
                 (dest / f"case-{mode}.bin").write_bytes(wire)
@@ -181,7 +226,7 @@ def measure(dest, src, cases):
     return rows
 
 
-def run(dest):
+def run(dest, hybrid=False):
     src = replay.prepare(dest)
     cases = [
         (r, l, g, s, 0)
@@ -191,7 +236,17 @@ def run(dest):
         for s in range(1, 2 if not l else 4)
     ]
     cases.extend((768, 10, 20, s, r) for r in (10, 30, 100) for s in (1, 2, 3))
-    rows = measure(dest, src, cases)
+    if hybrid:
+        cases.extend(
+            (r, l, g, s, 100)
+            for r in (384, 768, 1536, 0)
+            for l in (0, 10, 30)
+            for g in (0, 20, 60)
+            for s in range(1, 2 if not l else 4)
+            if (r, l, g) != (768, 10, 20)
+        )
+        cases.extend((768, 10, 20, s, v) for v in (101, 102, 103) for s in (1, 2, 3))
+    rows = measure(dest, src, cases, (23, 55) if hybrid else (7, 23))
     groups = defaultdict(list)
     for r in rows:
         groups[tuple(r[k] for k in ("rate", "loss", "gap", "reverse", "mode"))].append(
@@ -211,6 +266,8 @@ def run(dest):
             w = csv.DictWriter(f, fieldnames=data[0].keys())
             w.writeheader()
             w.writerows(data)
+    if hybrid:
+        (dest / "link.csv").unlink()
     for name in ("received.bin", "trace.csv", "experiment.exe"):
         (dest / name).unlink()
 
@@ -267,4 +324,4 @@ class Selective(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]))
+    run(Path(sys.argv[1]), "--hybrid" in sys.argv)

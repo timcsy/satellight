@@ -345,6 +345,9 @@ function update() {
       .join("") +
     tile("目前任務 · RX 積壓峰值", s.peak, "B") +
     tile("目前任務 · 模擬 TX", s.tx, "筆") +
+    (r.fast_gps_samples ? tile("定位副本補回", r.fast_gps_samples, "筆") : "") +
+    (r.types?.[235] ? tile("單向補傳", r.types[235], "框") : "") +
+    (r.types?.[234] ? tile("選擇性重傳", r.types[234], "框") : "") +
     (s.arq && !session
       ? tile("ARQ 等待補傳", s.arq.missing, "批") +
         tile("ARQ 待確認清單", s.arq.pages, "頁") +
@@ -1066,7 +1069,7 @@ function drawHistory() {
   for (const [t,y,how,ok] of points) {
     if (!ok) continue;
     ctx.fillStyle = how.startsWith("fec") ? "#ffe36b" :
-      (how === "replay" || how === "arq") ? "#ff944d" : how === "redundant" ? "#c7a1ff" : "#44d5cb";
+      (how === "replay" || how === "arq" || how === "simplex") ? "#ff944d" : (how === "redundant" || how === "gps_copy") ? "#c7a1ff" : "#44d5cb";
     ctx.fillRect(3+(width-10)*(t-a)/(b-a || 1), 146-(y-(lo+hi)/2)*270/(hi-lo || 1),5,5);
   }
 }
