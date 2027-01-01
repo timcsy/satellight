@@ -14,7 +14,7 @@ with tempfile.TemporaryDirectory() as tmp:
             "--fqbn",
             "arduino:avr:uno",
             "--library",
-            str(base / "SateLink"),
+            str(base / "../ground-station-wasm/dist/arduino/SateLink"),
             "--output-dir",
             tmp,
             str(base / "sensor_bench"),

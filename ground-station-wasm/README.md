@@ -1,6 +1,6 @@
-# Satellight 任務模組 0.17
+# Satellight 任務模組 0.18
 
-從解壓後的 Satellight/index.html 開始。保留同層 maps.js、lab.html 與 lesson.html。
+課堂包先開根目錄 index.html。只使用任務站時，從 Satellight/index.html 開始。保留同層 maps.js、lab.html 與 lesson.html。
 新版使用 Rust 原生或 Wasm 核心，網頁用 JavaScript 處理畫面、Web Serial、IndexedDB、ZIP 與練習流程。
 離線使用不需要安裝 Python、資料庫服務或開啟舊站。建置前不需下載任何地圖。
 
@@ -49,9 +49,12 @@ satelink Rust crate 或 client.mjs 與 satelink.wasm，不需依賴本模組。
 
 ~~~sh
 rustup target add wasm32-unknown-unknown
-../../SateLink/tools/build.sh
+git -C ../../SateLink rev-parse HEAD
+cat SateLink.rev
 export SATELLIGHT_MAP="/path/to/Balloon_Receiver/Map"
 tools/mission.sh
+node tests/boundary.mjs
+node tests/classroom.mjs
 node tests/reference.mjs
 node tests/mission.mjs
 node tests/duplex.mjs
@@ -71,8 +74,24 @@ dist/satellight-mission br tests/data/loss.bin 5 18 > teaching.json
 
 ## 專案邊界與相容性
 
-本版搭配 SateLink 0.18.0（e7a6939c781fe88090a841d19849d0ec4a631939）。兩個專案放在同一個父目錄。Rust 透過 Cargo 路徑引用，網頁引用核心的資料儲存模組。tools/arduino.sh 只在暫存目錄套用 profile 與既有範例，保留 SECEP、SatellightText、UnitJ、UnitK 和飛行事件策略。舊 flight/SateLink 留給原版對照，建置新版只從該目錄取範例。請勿把產生的 dist/arduino 當成上游維護。
+依賴 [SateLink 0.18](https://github.com/timcsy/SateLink)，精確提交記在 [SateLink.rev](SateLink.rev)。
+兩個儲存庫並排放置。建置前核對提交與檔案，避免混用不同版本的 Rust、WASM、Arduino 和動畫。
+若本機尚未安裝，可在本目錄執行下列指令。請只對新複製的儲存庫執行 checkout。
+
+~~~sh
+git clone https://github.com/timcsy/SateLink.git ../../SateLink
+git -C ../../SateLink checkout --detach "$(cat SateLink.rev)"
+~~~
+
+只建置 Arduino 時執行 `tools/arduino.sh`。
+舊站的 Python 測試與飛行端基準程式使用同一份產生的 `dist/arduino/SateLink`，首次測試前也需執行此步驟。
+完整建置用 `tools/mission.sh`，會重建通用檢視器和課堂包。建置後在本目錄執行 `tools/teensy.sh` 驗證兩份 ZIP。
+使用 Teensy 1.62.0、USB Serial、內建 OneWire 與 DallasTemperature 4.1.0。
+`tools/boards.sh` 另驗證舊 AVR 平台，不能將其效能當作 Teensy 實測。
+
+通用範例由上游產生，任務端只套用 SECEP 標頭、事件判定與 profile 標頭檔。
+保留 SatellightText、UnitJ、UnitK。請勿直接修改 dist。升級時更新提交檔，核對 API、格式及新範例，再完整驗收。
 
 學生使用 dist/Satellight-Classroom.zip 內的 SateLink.zip，請勿同時安裝同名的通用庫。先用課堂文字，再切換二進位。通用檢視器顯示事件代碼，任務站提供事件說明和地圖。歷史研究、舊版模擬和舊教材在 history，留給教師追溯。
 
-執行 node tests/boundary.mjs 檢查核心與套件邊界。手動 CI 需要能公開讀取的核心儲存庫與提交 SHA。本機開發不需要遠端。
+執行 node tests/boundary.mjs 檢查核心與套件邊界。教師分支 CI 自動讀取鎖定的提交。本機開發不需要遠端。

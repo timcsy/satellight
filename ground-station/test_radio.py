@@ -25,7 +25,7 @@ def build(dest):
             "-std=c++11",
             "-O2",
             "-I",
-            str(base.parent / "flight/SateLink/src"),
+            str(base.parent / "ground-station-wasm/dist/arduino/SateLink/src"),
             str(base / "radio_replay.cpp"),
             "-o",
             str(dest / "radio.exe"),

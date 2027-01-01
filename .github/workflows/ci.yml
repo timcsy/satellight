@@ -22,56 +22,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build pinned mission library
+        shell: bash
+        run: |
+          git clone --quiet --no-checkout https://github.com/timcsy/SateLink.git "$RUNNER_TEMP/SateLink"
+          git -C "$RUNNER_TEMP/SateLink" checkout --detach "$(cat ground-station-wasm/SateLink.rev)"
+          SATELINK_ROOT="$RUNNER_TEMP/SateLink" node ground-station-wasm/tools/import.mjs
       - uses: arduino/setup-arduino-cli@v2
       - run: arduino-cli core update-index
       - run: arduino-cli core install arduino:avr@1.8.8
       - run: arduino-cli lib install SD@1.3.0
-      - name: Compile both classroom modes
+      - name: Exercise legacy AVR targets
         run: |
-          library="$PWD/flight/SateLink"
-          for example in "$library"/examples/*; do
-            board=uno
-            case "$(basename "$example")" in AdaptiveRadio|EventRecovery) board=mega ;; esac
-            for mode in 0 1; do
-              arduino-cli compile --fqbn "arduino:avr:$board" --library "$library" \
-                --build-property "compiler.cpp.extra_flags=-DBINARY_MODE=$mode" "$example"
-            done
-          done
-
-      - name: Compile two-way selective repeat
-        run: |
-          arduino-cli compile --fqbn arduino:avr:mega --library "$PWD/flight/SateLink" \
-            --build-property "compiler.cpp.extra_flags=-DSATELINK_ARQ=1" flight/SateLink/examples/EventRecovery
-
-      - name: Compile hybrid recovery
-        run: |
-          arduino-cli compile --fqbn arduino:avr:mega --library "$PWD/flight/SateLink" \
-            --build-property "compiler.cpp.extra_flags=-DSATELINK_HYBRID=1" flight/SateLink/examples/EventRecovery
-
-      - name: Compile adaptive simplex recovery
-        run: |
-          arduino-cli compile --fqbn arduino:avr:mega --library "$PWD/flight/SateLink" \
-            --build-property "compiler.cpp.extra_flags=-DSATELINK_ADAPTIVE=1" flight/SateLink/examples/EventRecovery
-
-      - name: Compile fountain recovery
-        run: |
-          arduino-cli compile --fqbn arduino:avr:mega --library "$PWD/flight/SateLink" \
-            --build-property "compiler.cpp.extra_flags=-DSATELINK_FOUNTAIN=1" flight/SateLink/examples/EventRecovery
-
-      - name: Compile sliding fountain recovery
-        run: |
-          arduino-cli compile --fqbn arduino:avr:mega --library "$PWD/flight/SateLink" \
-            --build-property "compiler.cpp.extra_flags=-DSATELINK_SLIDING=1" flight/SateLink/examples/EventRecovery
-
-      - name: Compile layered fountain and unequal protection
-        run: |
-          arduino-cli compile --fqbn arduino:avr:mega --library "$PWD/flight/SateLink" \
-            --build-property "compiler.cpp.extra_flags=-DSATELINK_LAYERED=1" flight/SateLink/examples/EventRecovery
-
-      - name: Compile progressive event recovery
-        run: |
-          arduino-cli compile --fqbn arduino:avr:mega --library "$PWD/flight/SateLink" \
-            --build-property "compiler.cpp.extra_flags=-DSATELINK_PROGRESSIVE=1" flight/SateLink/examples/EventRecovery
+          cd ground-station-wasm
+          (cd dist/arduino && zip -qr ../Satellight-Arduino.zip SateLink)
+          tools/boards.sh --full-only
 
       - name: Verify AVR output with the station decoder
         run: |
@@ -91,6 +59,15 @@ jobs:
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build pinned mission library
+        shell: bash
+        run: |
+          git clone --quiet --no-checkout https://github.com/timcsy/SateLink.git "$RUNNER_TEMP/SateLink"
+          git -C "$RUNNER_TEMP/SateLink" checkout --detach "$(cat ground-station-wasm/SateLink.rev)"
+          SATELINK_ROOT="$RUNNER_TEMP/SateLink" node ground-station-wasm/tools/import.mjs
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

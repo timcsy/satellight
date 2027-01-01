@@ -92,7 +92,7 @@ def run(progressive=False):
                 "layered.discard();", "layered.discard();layered.restart();"
             )
         (sketch / "probe.ino").write_text(code)
-        lib = Path(__file__).resolve().parent / "SateLink"
+        lib = Path(__file__).resolve().parent / "../ground-station-wasm/dist/arduino/SateLink"
         subprocess.run(
             [
                 "arduino-cli",

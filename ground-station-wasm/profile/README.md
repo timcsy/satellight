@@ -1,16 +1,17 @@
-# SateLink 0.16 · Arduino
+# Satellight × SateLink 0.18 · Arduino
 
 入門請選 TelemetryBasic。自訂量測請選 Signal，進階修復才需要 EventRecovery。
 
 在 Arduino IDE 以 ZIP 安裝，於範例選單開啟 SateLink。
-先在 USB 練習，範例不會設定無線電。每次修改 BINARY_MODE 後須重新編譯上傳。
+先在 Teensy 4.1 選 USB Type → Serial，用 TelemetryBasic 練習。
+RadioTemperature 會透過 Serial2 自動下傳，需助教確認發射條件。每次修改 BINARY_MODE 後須重新編譯上傳。
 0 為文字，1 為二進位，接收端須另行選擇相同格式。序列監控視窗直接顯示二進位會有亂碼。
 
 ## 從 TelemetryBasic 開始
 
 Arduino IDE 安裝後選「檔案 → 範例 → SateLink → TelemetryBasic」。
 先用 USB 觀察文字，確認兩端認得標頭、欄位與序號，再把 BINARY_MODE 改為 1。
-以下在已執行 initRF() 的課堂程式使用，範例本身只接 USB。
+以下在已執行 initRF() 的課堂程式使用，TelemetryBasic 本身只接 USB。
 
 ~~~cpp
 #include <SateLink.h>

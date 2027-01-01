@@ -166,4 +166,4 @@ def bench(lib, output):
 
 
 if __name__ == "__main__":
-    bench(base / "SateLink", Path(sys.argv[1]))
+    bench(base / "../ground-station-wasm/dist/arduino/SateLink", Path(sys.argv[1]))

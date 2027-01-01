@@ -38,7 +38,7 @@ version = "0.18.0"
 
 [[package]]
 name = "satellight-mission"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "satelink",
  "serde_json",

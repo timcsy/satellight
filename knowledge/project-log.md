@@ -473,3 +473,26 @@ CI 已擴充，未跑遠端 Windows、機載 SD 或實體 E220。
 通用庫提交 e7a6939。任務 Rust、網頁、課程、舊檔參照、飛行設定及歷史研究遷入 ground-station-wasm。兩庫同層放置，Cargo 引用上游，Arduino 打包僅在暫存副本套用 profile。學生先自行寫文字，再比較同值二進位。J/K 產生相同封包，NA 保留失效旗標，缺測不插值。
 
 本機乾淨目錄先單獨建置核心、離線瀏覽器，再加入任務端無圖建置。含九圖版本另驗證課程、回放、模擬序列埠和 IndexedDB。38,224 筆 E4 參照、84 份舊格式檔案與 366 組傳輸模擬一致。Arduino AVR 通用 31、任務 34 組編譯成功。未測實體設備或遠端 CI。手動整合 workflow 需可讀的獨立核心 GitHub 來源。歷史檔與課程底圖請勿直接公開。
+
+## 教師版整併 SateLink 0.18
+
+由本分支 b1a3260 的雙軌依賴改為引用 timcsy/SateLink 的 eb5114e。
+精確提交由 ground-station-wasm/SateLink.rev 管理。移除 flight 中的舊核心副本，
+保留舊提交、history、測試向量與工作坊 profile。舊基準測試和新版兩個 Arduino 套件共用產生的任務庫。
+本機舊 ZIP 歸檔至 dist/archive/pre-0.18，該目錄不隨 Git 發布。
+
+教學上保留先手寫、預測、核對原始文字與重解，再獨立切換兩端的流程。
+通用影片用 SENSOR，任務範例用 SECEP。RadioTemperature 的 USB 始終輸出文字，
+Serial2 獨立選格式。NA、時間、原始接收檔和衍生重建檔維持分開，範例沒有新增 SD 寫入。
+
+本機驗證結果如下。
+
+- Teachers / classroom 兩個 ZIP 以 Teensy 4.1 USB Serial 編譯 21 + 8 組，全部通過。
+  舊 AVR 34 組通過，simavr 核對文字、鏡像、數值邊界與壓縮。
+- 舊站 unittest 69 項、Rust 任務 2 項及核心 5 項通過。366 組傳輸回放零差異。
+  BalloonReceiver 84 檔與既有參考比對完全一致。28 個歷史套件校驗通過。
+- 本機 Chrome 測試涵蓋 23 題、九張底圖、模擬 Web Serial、回放、資料庫、行動版、
+  離線課堂包、四段影片載入及程式上色。PNG 下載首次超過 4.5 秒，單獨重跑通過，
+  將瀏覽器測試逾時放寬至 15 秒後整組通過。下載程式保留末尾換行，已核對內容。
+- 工作流程已更新，未推送執行遠端 CI。這次沒有重跑 Windows 原版程式，
+  也沒有實際接 Teensy、U4 或 E220 進行硬體試驗。

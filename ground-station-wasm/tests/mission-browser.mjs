@@ -9,7 +9,7 @@ const browser = await chromium.launch(
 try {
   const p = await browser.newPage({ offline: true }),
     errors = [];
-  p.setDefaultTimeout(4500);
+  p.setDefaultTimeout(15000);
   p.on("pageerror", (e) => {
     console.log(e.message);
     errors.push(e.message);

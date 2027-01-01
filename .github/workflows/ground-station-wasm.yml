@@ -1,15 +1,8 @@
 name: Satellight application integration
 on:
   workflow_dispatch:
-    inputs:
-      core_repository:
-        description: Public SateLink repository (owner/repo)
-        required: true
-        type: string
-      core_ref:
-        description: SateLink commit SHA
-        required: true
-        type: string
+  push:
+    branches: [teacher/backup]
 permissions:
   contents: read
 jobs:
@@ -20,10 +13,12 @@ jobs:
         with:
           path: satellight
           persist-credentials: false
+      - id: pin
+        run: echo "sha=$(cat satellight/ground-station-wasm/SateLink.rev)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          repository: ${{ inputs.core_repository }}
-          ref: ${{ inputs.core_ref }}
+          repository: timcsy/SateLink
+          ref: ${{ steps.pin.outputs.sha }}
           path: SateLink
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -31,7 +26,6 @@ jobs:
           node-version: 22
       - uses: arduino/setup-arduino-cli@v2
       - run: rustup target add wasm32-unknown-unknown
-      - run: SateLink/tools/build.sh
       - working-directory: satellight/ground-station-wasm
         run: |
           npm install --no-save playwright
@@ -41,8 +35,15 @@ jobs:
           node tests/reference.mjs
           node tests/mission.mjs
           node tests/mission-browser.mjs
+          CHROME=1 node tests/classroom.mjs
           node tests/duplex.mjs
           (cd history/releases && sha256sum -c SHA256SUMS)
           arduino-cli core update-index
           arduino-cli core install arduino:avr
+          arduino-cli lib install SD@1.3.0
           tools/boards.sh
+          export ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS=https://www.pjrc.com/teensy/package_teensy_index.json
+          arduino-cli core update-index
+          arduino-cli core install teensy:avr@1.62.0
+          arduino-cli lib install DallasTemperature@4.1.0
+          tools/teensy.sh

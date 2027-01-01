@@ -30,7 +30,7 @@ int main(int argc, char **argv) {
 @unittest.skipUnless(shutil.which("c++"), "C++ compiler required")
 class TestArduino(unittest.TestCase):
     def test_cpp_frames(self):
-        inc = Path(__file__).resolve().parents[1] / "flight/SateLink/src"
+        inc = Path(__file__).resolve().parents[1] / "ground-station-wasm/dist/arduino/SateLink/src"
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp) / "test.cpp"
             src.write_text(SOURCE)
@@ -80,7 +80,7 @@ class TestArduino(unittest.TestCase):
         from telemetry import Decoder
         from temperature_batch import export, unpack
 
-        inc = Path(__file__).resolve().parents[1] / "flight/SateLink/src"
+        inc = Path(__file__).resolve().parents[1] / "ground-station-wasm/dist/arduino/SateLink/src"
         code = (
             SOURCE.split("int main")[0]
             + r"""
@@ -154,7 +154,7 @@ int main(){
     def test_fast_print_policies(self):
         from temperature_batch import unpack
 
-        inc = Path(__file__).resolve().parents[1] / "flight/SateLink/src"
+        inc = Path(__file__).resolve().parents[1] / "ground-station-wasm/dist/arduino/SateLink/src"
         code = (
             SOURCE.split("int main")[0]
             + r"""

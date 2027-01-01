@@ -1,8 +1,10 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+unset SATELINK_ROOT
+node tools/import.mjs --check
 (cd . && cargo test --locked && cargo build --locked --release && cargo build --locked --release --lib --target wasm32-unknown-unknown)
-test -f ../../SateLink/dist/SateLink.html || ../../SateLink/tools/build.sh
+../../SateLink/tools/build.sh
 node tools/mission.mjs
 tools/arduino.sh
 cp ./target/release/satellight-mission dist/

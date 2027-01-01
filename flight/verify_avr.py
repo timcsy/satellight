@@ -160,6 +160,6 @@ def check(lib):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "library", type=Path, nargs="?", default=Path(__file__).parent / "SateLink"
+        "library", type=Path, nargs="?", default=Path(__file__).parent / "../ground-station-wasm/dist/arduino/SateLink"
     )
     check(parser.parse_args().library.resolve())

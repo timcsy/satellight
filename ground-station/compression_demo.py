@@ -63,7 +63,7 @@ def compile_sender(root):
     src = root / "codec.cpp"
     exe = src.with_suffix(".exe")
     src.write_text(CPP)
-    inc = Path(__file__).resolve().parents[1] / "flight/SateLink/src"
+    inc = Path(__file__).resolve().parents[1] / "ground-station-wasm/dist/arduino/SateLink/src"
     subprocess.run(
         ["c++", "-std=c++11", "-O2", "-I", str(inc), str(src), "-o", str(exe)],
         check=True,

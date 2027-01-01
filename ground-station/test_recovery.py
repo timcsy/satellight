@@ -28,7 +28,7 @@ def prepare(dest):
             "-std=c++11",
             "-O2",
             "-I",
-            str(base.parent / "flight/SateLink/src"),
+            str(base.parent / "ground-station-wasm/dist/arduino/SateLink/src"),
             str(base / "recovery_replay.cpp"),
             "-o",
             str(dest / "experiment.exe"),

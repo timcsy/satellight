@@ -38,12 +38,13 @@ function prepare() {
   }
   const prefix = tag + el("sep").value;
   el("sketch").textContent = `void setup() {
-  Serial.begin(9600);
+  Serial.begin(115200);
   int16_t raw = ${raw};
   Serial.print("${prefix}");
   Serial.println(raw / 100.0, 2);
 }
 void loop() {}`;
+  paintArduino(el("sketch"));
   return { raw, line: prefix + (raw / 100).toFixed(2) };
 }
 for (const id of ["tag", "temp", "sep", "line"]) el(id).oninput = prepare;

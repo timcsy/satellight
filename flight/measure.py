@@ -26,7 +26,7 @@ for i, name in enumerate(
             "-b",
             "arduino:avr:uno",
             "--library",
-            str(base / "SateLink"),
+            str(base / "../ground-station-wasm/dist/arduino/SateLink"),
             "--build-property",
             f"compiler.cpp.extra_flags=-DCASE={i}",
             "--output-dir",

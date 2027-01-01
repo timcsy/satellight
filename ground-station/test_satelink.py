@@ -129,7 +129,7 @@ int main(){
 @unittest.skipUnless(shutil.which("c++"), "C++ compiler required")
 class SateLinkTests(unittest.TestCase):
     def test_public_api(self):
-        inc = Path(__file__).resolve().parents[1] / "flight/SateLink/src"
+        inc = Path(__file__).resolve().parents[1] / "ground-station-wasm/dist/arduino/SateLink/src"
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "Arduino.h").write_text(ARDUINO)

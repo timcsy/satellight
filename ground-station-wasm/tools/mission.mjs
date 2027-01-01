@@ -55,6 +55,7 @@ for (const [page, js] of Object.entries({
       ";const questions=" +
       read("workshop.json") +
       ";",
+    fs.readFileSync("../../SateLink/site/arduino-code.js","utf8"),
     read("lesson.js"),
     read("worksheet.js"),
   ],
@@ -62,7 +63,7 @@ for (const [page, js] of Object.entries({
   const html = read(page + ".html")
     .replace(
       '<link rel="stylesheet" href="/style.css" />',
-      () => "<style>" + read("style.css") + "</style>",
+      () => "<style>" + read("style.css") + fs.readFileSync("../../SateLink/site/arduino-code.css","utf8") + "</style>",
     )
     .replace(
       /<script src="[^"]+"><\/script>/,
