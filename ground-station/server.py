@@ -86,6 +86,9 @@ def export(db, kind):
                     )
             except ValueError:
                 continue
+    elif kind == "outline":
+        import recovery
+        recovery.outline(db, buf)
     elif kind == "timeline":
         import recovery
         recovery.export(db, buf)

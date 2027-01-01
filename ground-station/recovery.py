@@ -15,6 +15,7 @@ BLIND = 235
 FOUNTAIN = 236
 SLIDING = 237
 LAYERED = 238
+EVENT = 239
 MASK = 0xFFFFFFFF
 
 
@@ -192,7 +193,7 @@ def rebuild(frames):
                 yield key, packet, None
 
     for key, packet, decoded in observations():
-        if packet.kind in (PARITY, INVENTORY, SELECT):
+        if packet.kind in (PARITY, INVENTORY, SELECT, EVENT):
             continue
         try:
             f, mode = decoded or unwrap(packet)
@@ -476,3 +477,38 @@ class SelectiveFeedback:
             else:
                 del self.pages[flight, page]
         return result
+
+
+def outline(db, buf):
+    """Observed raw extrema only. Missing seconds have no inferred values."""
+    writer = csv.writer(buf)
+    writer.writerow(["flight", "trigger_ms", "event", "offset_s", "channel",
+                     "source", "valid_samples", "min_x", "max_x", "min_y",
+                     "max_y", "min_z", "max_z"])
+    events = {}
+    for flight, ms, payload in db.execute(
+        "select flight,ms,payload from frames where kind=239 and flags=1 order by rowid"
+    ):
+        if len(payload) == 5 and payload[0] in (1, 2, 3):
+            kind, trigger = struct.unpack("<BI", payload)
+            if relative(ms, trigger) >= 0:
+                events[flight, trigger, kind] = None
+    if not events:
+        return
+    samples = timeline(from_database(db)[0])
+    for flight, trigger, kind in events:
+        channels = {4: {}, 5: {}}
+        for fid, _, k, source, t, flags, _, _, values in samples:
+            sec = relative(t, trigger) // 1000
+            if fid == flight and k in channels and -5 <= sec < 15:
+                bins = channels[k].setdefault(source, {})
+                if flags & 7 == 1:
+                    bins.setdefault(sec, []).append(values)
+        for k, sources in channels.items():
+            for source, bins in (sources or {"": {}}).items():
+                for sec in range(-5, 15):
+                    batch = bins.get(sec, [])
+                    extrema = [v for axis in zip(*batch) for v in (min(axis), max(axis))]
+                    writer.writerow([flight, trigger, ("Burst", "Chute", "Impact")[kind-1],
+                                     sec, "accel" if k == 4 else "gyro", source,
+                                     len(batch), *(extrema or [""] * 6)])

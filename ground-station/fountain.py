@@ -50,7 +50,7 @@ def layered_symbol(f):
     start, row, count = f.payload[3:6]
     local = bool(count and row < 128)
     if local:
-        if count > 8 or start % 8 or start + count > 192 or row > 15 or row == 3:
+        if count > 8 or start % 8 or start + count > 192 or (row > 15 and row not in (16,17,20,21)) or row == 3:
             raise ValueError("local row")
     elif count:
         if count > 192 or start >= count or start % 16 or not 128 <= row <= 131:

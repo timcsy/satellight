@@ -76,10 +76,12 @@ int main(int argc,char **argv){
   RecoveryLink<Journal,16> enhanced(journal,1,384,2048,true);
   enhanced.fec=mode&1;enhanced.redundancy=mode&2;enhanced.replay=mode&4;enhanced.repeatMotion=mode&2;
   enhanced.selective=mode&16;
-  LayeredFountain fountain;
+  ProgressiveFountain fountain;
+  if(!(mode&4096))fountain.holdoffMs=80000UL;
   if(!(mode&1024) || (mode&2048))fountain.holdoffMs=60000UL;
   if(mode&256)fountain.holdoffMs=90000UL;
-  if(mode&1024)enhanced.enableLayered(fountain);
+  if(mode&4096)enhanced.enableProgressive(fountain);
+  else if(mode&1024)enhanced.enableLayered(fountain);
   else if(mode&512)enhanced.enableSliding(fountain);
   else if(mode&128)enhanced.enableFountain(fountain);
   else if(mode&64)enhanced.enableAdaptive();

@@ -161,3 +161,63 @@ struct LayeredFountain : SlidingFountain {
   void discard(){split=false;next=0;important=0;clear();}
 };
 }
+
+namespace SateLink {
+// Causal, bounded anytime protection. The two age sweeps use distinct
+// GF rows over old blocks without allocating a second set of accumulators.
+struct ProgressiveFountain : LayeredFountain {
+  uint32_t seen[2]={},alertTime=0,alertSent=0;
+  uint8_t phase=0,previewBlocks=0,age=0,alertType=0,alerts=0;
+  bool ageRow=false,selected=false;
+  ProgressiveFountain(){holdoffMs=25000UL;}
+  void announce(uint32_t t,uint8_t type){
+    alertTime=t;alertType=type;alerts=0;
+  }
+  bool due(uint32_t t) const {
+    return alertType && alerts<11 && (!alerts || t-alertSent>=(alerts==1?800UL:alerts<6?4000UL:30000UL));
+  }
+  void restart(){
+    phase=previewBlocks=age=0;ageRow=selected=false;
+    seen[0]=seen[1]=0;
+  }
+  void refine(){
+    ++phase;seen[0]=seen[1]=0;
+  }
+  // A batch is assigned exactly once, using its real final sample time.
+  bool choose(uint32_t dt,uint8_t kind,bool eligible){
+    if(selected)return true; // re-read a loaded slot after a duplex transition
+    bool first=false;
+    if(eligible && dt<20000UL){
+      const uint32_t bit=1UL<<(dt/1000);
+      first=!(seen[kind-4]&bit);
+      seen[kind-4]|=bit;
+    }
+    uint8_t level=first ? 0 : eligible && dt>=3500 && dt<=6700 ? 1 : 2;
+    return phase==level;
+  }
+  bool revisit(){
+    if(!used || used%8 || busy || closing || split || used==capacity)return false;
+    uint8_t delay=age==0 ? 16 : 64;
+    if(used<delay+8)return false;
+    uint8_t pos=used-delay-8;
+    if(pos/8>=previewBlocks)return false;
+    local(pos,age==0?16:20,2);
+    layer=Local;ageRow=true;
+    return true;
+  }
+  bool advanceProgress(){
+    if(layer==Local && !closing && !split && used<capacity){
+      if(!ageRow){
+        if(phase==0)previewBlocks=used/8;
+        age=0;
+      } else ++age;
+      while(age<2){
+        if(revisit())return false;
+        ++age;
+      }
+      ageRow=false;
+    }
+    return advanceLayer();
+  }
+};
+}

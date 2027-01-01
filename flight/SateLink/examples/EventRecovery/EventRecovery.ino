@@ -6,6 +6,9 @@ File file;
 RawLog<File> raw(file,1);
 File journal;
 // Set true only with station feedback enabled on a duplex link.
+#ifndef SATELINK_PROGRESSIVE
+#define SATELINK_PROGRESSIVE 0
+#endif
 #ifndef SATELINK_LAYERED
 #define SATELINK_LAYERED 0
 #endif
@@ -15,7 +18,9 @@ File journal;
 #ifndef SATELINK_FOUNTAIN
 #define SATELINK_FOUNTAIN 0
 #endif
-#if SATELINK_LAYERED
+#if SATELINK_PROGRESSIVE
+ProgressiveFountain encoder;
+#elif SATELINK_LAYERED
 LayeredFountain encoder;
 #elif SATELINK_SLIDING
 SlidingFountain encoder;
@@ -31,7 +36,7 @@ Fountain encoder;
 #ifndef SATELINK_HYBRID
 #define SATELINK_HYBRID 0
 #endif
-const bool selectiveRepeat=SATELINK_ARQ || SATELINK_HYBRID || SATELINK_ADAPTIVE || SATELINK_FOUNTAIN || SATELINK_SLIDING || SATELINK_LAYERED;
+const bool selectiveRepeat=SATELINK_ARQ || SATELINK_HYBRID || SATELINK_ADAPTIVE || SATELINK_FOUNTAIN || SATELINK_SLIDING || SATELINK_LAYERED || SATELINK_PROGRESSIVE;
 const bool duplex=selectiveRepeat; // set true independently for E7-only feedback
 RecoveryLink<File> linkOut(journal,1,384,2048,duplex);
 FlightState state;
@@ -47,7 +52,9 @@ void haltLog(){
 }
 void setup(){
   linkOut.selective=duplex && selectiveRepeat;
-#if SATELINK_LAYERED
+#if SATELINK_PROGRESSIVE
+  linkOut.enableProgressive(encoder);
+#elif SATELINK_LAYERED
   linkOut.enableLayered(encoder);
 #elif SATELINK_SLIDING
   linkOut.enableSliding(encoder);

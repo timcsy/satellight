@@ -198,6 +198,7 @@ def check(browser, origin):
     stream += packet(227, e3, sim.seq, 0)
     stream += packet(228, pressure[:-4] + struct.pack("<I", 100000), sim.seq+1, 300)
     stream += packet(229, b"\x02" + earlier, sim.seq+2, 500)
+    stream += packet(239, struct.pack("<BI", 1, 300), sim.seq+3, 600)
     for mode, blob in [("legacy", LEGACY), ("binary", stream)]:
         click("#navarchive")
         page.select_option("#source", mode)
@@ -220,6 +221,8 @@ def check(browser, origin):
             click("#navarchive")
             click("#mergeHistory")
             expect(at("#historyNote")).to_contain_text("2 筆 · 非即時 1 筆")
+            expect(at("#outlineNote")).to_contain_text("Burst 300 ms")
+            expect(at("#outlineNote")).to_contain_text("0/20 秒，0 筆")
             assert page.evaluate("[...historyGroups.values()][0].map(p=>p[1])")==[101325,100000]
         click("#live")
         page.wait_for_function('!session&&data.session.endsWith("sim")')

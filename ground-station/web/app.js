@@ -387,6 +387,7 @@ function update() {
     historySession = data.session;
     historyGroups.clear();
     $("historyPanel").hidden = $("historyChannel").hidden = true;
+    $("outlineNote").hidden = true;
     $("historyNote").textContent = "依 E4 原始採樣時間排序。補傳紀錄只加入歷史資料。";
   }
   $("mergeHistory").disabled = !data.session || data.session.endsWith("legacy");
@@ -396,7 +397,7 @@ function update() {
         raw: "RX 原始檔",
         index: "接收索引",
         gps: "定位 CSV",
-        ...(data.session.endsWith("legacy") ? {} : { frames: "封包 CSV", sensors: "E4 逐筆 CSV", timeline: "補傳合併時間軸 CSV", reconstructed: "重建回放 BIN" }),
+        ...(data.session.endsWith("legacy") ? {} : { frames: "封包 CSV", sensors: "E4 逐筆 CSV", timeline: "補傳合併時間軸 CSV", outline: "事件輪廓 CSV", reconstructed: "重建回放 BIN" }),
         data: "感測 CSV",
         error: "錯誤 CSV",
         tx: "發送 CSV",
@@ -1081,7 +1082,24 @@ $("mergeHistory").onclick = async () => {
     const res = await fetch("/csv?kind=timeline&session=" + encodeURIComponent(name));
     if (!res.ok) throw Error("無法讀取歷史資料");
     const csv = await res.text();
+    const summary = await fetch("/csv?kind=outline&session=" + encodeURIComponent(name));
+    const lines = summary.ok ? (await summary.text()).trim().split(/\r?\n/).slice(1) : [];
     if (data.session !== name) return;
+    const groups = new Map();
+    for (const line of lines) {
+      const [flight, ms, event, offset, channel, source, count] = line.split(",");
+      const key = flight + " · " + event + " " + ms + " ms · " +
+        (channel === "accel" ? "加速度" : "角速度") + " " + source;
+      if (!groups.has(key)) groups.set(key, Array(20).fill(0));
+      groups.get(key)[+offset + 5] = +count;
+    }
+    $("outlineNote").hidden = !groups.size;
+    $("outlineNote").textContent = [
+      "事件前 5 秒 │ 事件起 15 秒　● 有有效樣本　· 缺測（每格一秒，有樣本仍可能缺筆）",
+      ...Array.from(groups, ([key, counts]) => key + "  " +
+        counts.map((n,i) => (i === 5 ? "│" : "") + (n ? "●" : "·")).join("") +
+        "  " + counts.filter(Boolean).length + "/20 秒，" + counts.reduce((a,b)=>a+b) + " 筆")
+    ].join("\n");
     historyGroups.clear();
     const labels = {
       gps: ["UTC 秒","緯度 E7","經度 E7","海拔 cm","定位品質","衛星數","HDOP ×100"],

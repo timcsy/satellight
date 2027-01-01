@@ -93,6 +93,7 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
   bool bad_=false;
   // Separate SD cursor: never consume selective-ACK state in blind mode.
   Fountain *code_=nullptr;
+  ProgressiveFountain *progress_=nullptr;
   LayeredFountain *layers_=nullptr;
   bool priorityFix_=false;
   SlidingFountain *slide_=nullptr;
@@ -118,6 +119,7 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
   uint32_t gpsCredit_=0,lastEmission_=0;
   bool gpsPayment_=false;
   void nextBlind(){
+    if(progress_)progress_->restart();
     if(!blindSecond_ && repeatMotion && !code_)blindSecond_=true;
     else {
       blindSecond_=false;--blindCount_;
@@ -136,9 +138,10 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
   void blindLoad(){
     if(!blindCount_ || blindLength_ || bad_)return;
     Window &w=blind_[0];
-    if(now_-w.start<25000UL)return;
+    bool early=progress_ && progress_->phase==0;
+    if(!early && now_-w.start<25000UL)return;
     // Separate the live and replay passes across a possible long outage.
-    if(adaptive_ && !urgent() && now_-w.start<holdoff())return;
+    if(!early && adaptive_ && !urgent() && now_-w.start<holdoff())return;
     if(layers_ && (layers_->limit || layers_->closing || layers_->used-layers_->next>=8)){
       auto &c=*layers_;
       if(!c.limit && !c.prepareLayer(urgent())){
@@ -164,25 +167,37 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
       return;
     }
     if(blindCursor_<w.first)blindCursor_=w.first;
-    if(blindCursor_>=records_){finishWindow();return;}
+    if(blindCursor_>=records_){
+      if(early && now_-w.start<25000UL)return;
+      if(progress_ && progress_->phase<2){progress_->refine();blindCursor_=w.first;}
+      else finishWindow();
+      return;
+    }
     if(!readSlot(blindCursor_++))return;
     uint32_t t=recovery::get(historical_+13);
     if(t-w.start<=w.end-w.start){
       if(blindSecond_ && historical_[19]!=4 && historical_[19]!=5)return;
       // Tail accommodates delayed GPS batches. Repeat only core motion.
       if(adaptive_ && blindSecond_ && t-w.start>20500UL)return;
-      if(slide_ && slide_->used && motion() && blindCursor_-1-slide_->base>65535UL){
+      if(slide_ && slide_->used && motion() && (blindCursor_-1<slide_->base || blindCursor_-1-slide_->base>65535UL)){
         --blindCursor_;
         if(layers_){layers_->split=true;layers_->prepareLayer(urgent());}
         else slide_->prepare(urgent());
         return;
       }
+      if(progress_ && !progress_->choose(t-w.start,historical_[19],motion()))return;
       blindLength_=historyLen_;
-    } else if(t-w.end<0x80000000UL)finishWindow();
+    } else if(t-w.end<0x80000000UL){
+      if(progress_ && progress_->phase<2){progress_->refine();blindCursor_=w.first;}
+      else finishWindow();
+    }
   }
   void resumeSelective(){
     // A partially loaded blind slot must not alias the next SD read.
-    if(blindLength_)--blindCursor_;
+    if(blindLength_){
+      if(progress_)progress_->selected=true;
+      --blindCursor_;
+    }
     blindLength_=0;
     for(auto &p:arq.pages) if(p.ready){
       p.pending=0;p.activity=now_-4000;
@@ -362,8 +377,13 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
     enableSliding(encoder,rate,gps);
     layers_=&encoder;
   }
+  void enableProgressive(ProgressiveFountain &encoder,uint16_t rate=384,uint16_t gps=32){
+    enableLayered(encoder,rate,gps);
+    progress_=&encoder;
+  }
   uint16_t budget() const {
     if(!hybrid.fallback)return estimate.rate;
+    if(progress_ && blindCount_ && !urgent())return hybrid.safeRate-hybrid.safeRate/12;
     if(conserving() && !protecting() && !urgent() && hybrid.deficit<24)
       return hybrid.safeRate-hybrid.safeRate/(slide_?3:code_?4:6);
     if(layers_ && !urgent())return hybrid.safeRate-hybrid.safeRate/20;
@@ -429,6 +449,7 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
     credit_+=earned;
     if(credit_>172000UL) credit_=172000UL;
     if(replay && state.active(now)!=Quiet && (!triggered_ || state.since!=lastEvent_)){
+      if(progress_)progress_->announce(state.since,state.active(now));
       mark(state.since);lastEvent_=state.since;triggered_=true;
     }
     live_.tick(now,state);
@@ -440,6 +461,7 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
           if(layers_ && layers_->used)layers_->discard();
           else if(slide_ && slide_->used)slide_->clear();
           else if(code_ && code_->count)code_->reset();
+          if(progress_)progress_->restart();
           blindCount_=0;blindSecond_=false;blindCursor_=0;
         }
       } else load();
@@ -480,6 +502,13 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
       gpsPayment_=false;
       return ok;
     }
+    if(progress_ && progress_->due(now_)){
+      if(room<26)return false;
+      uint8_t t[4];
+      SatellightText::detail::put(t,progress_->alertTime,4);
+      ++progress_->alerts;progress_->alertSent=now_;
+      return extra(radio,0xef,progress_->alertType,t,4);
+    }
     if(hybrid.ackStall && estimate.online){
       // Rate reports can still arrive when only E9 is broken.
       for(auto &p:arq.pages) if(p.ready && p.probes && now_-p.activity>=8000){
@@ -503,7 +532,8 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
         return extra(radio,0xe5,3,copy_,n);
       }
     }
-    if(hybrid.fallback && code_ && (turn_>=1 || !live_.pending())){
+    bool priority=progress_ && progress_->phase<2;
+    if(hybrid.fallback && code_ && (priority || turn_>=1 || !live_.pending())){
       using namespace SatellightText::detail;
       Fountain &c=*code_;
       bool repair=c.limit && c.column==c.count;
@@ -536,14 +566,17 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
           n*=2;put(b+17,n+6,2);++c.row;
         }
         if(!repair){
-          if(layers_)layers_->append(blindCursor_-1,recovery::get(historical_+13)-blind_[0].start);
+          if(progress_){
+            progress_->selected=false;
+            progress_->append(blindCursor_-1,recovery::get(historical_+13)-blind_[0].start);
+          } else if(layers_)layers_->append(blindCursor_-1,recovery::get(historical_+13)-blind_[0].start);
           else if(slide_)slide_->remember(blindCursor_-1);
           else c.slots[c.count++]=blindCursor_-1;
           blindLength_=0;
         } else if(++c.row==c.limit){
           bool done=c.closing;
           if(layers_){
-            if(layers_->advanceLayer()){
+            if(progress_ ? progress_->advanceProgress() : layers_->advanceLayer()){
               layers_->discard();
               if(done)nextBlind();
             }
@@ -559,6 +592,7 @@ template<class File,uint8_t Slots=12> class RecoveryLink {
     }
     if(hybrid.fallback && blindLength_ && (turn_>=1 || !live_.pending())){
       if(room<blindLength_)return false;
+      if(progress_)progress_->selected=false;
       uint8_t n=blindLength_;blindLength_=0;turn_=0;
       historical_[3]=0xeb;
       ++blindFrames;

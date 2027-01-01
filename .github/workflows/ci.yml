@@ -68,6 +68,11 @@ jobs:
           arduino-cli compile --fqbn arduino:avr:mega --library "$PWD/flight/SateLink" \
             --build-property "compiler.cpp.extra_flags=-DSATELINK_LAYERED=1" flight/SateLink/examples/EventRecovery
 
+      - name: Compile progressive event recovery
+        run: |
+          arduino-cli compile --fqbn arduino:avr:mega --library "$PWD/flight/SateLink" \
+            --build-property "compiler.cpp.extra_flags=-DSATELINK_PROGRESSIVE=1" flight/SateLink/examples/EventRecovery
+
       - name: Verify AVR output with the station decoder
         run: |
           sudo apt-get update
@@ -123,6 +128,11 @@ jobs:
           python -B ground-station/test_arq.py "$RUNNER_TEMP/sliding" --sliding
           python -B ground-station/test_arq.py "$RUNNER_TEMP/sliding-random" --random-gaps
           python -B ground-station/test_arq.py "$RUNNER_TEMP/sliding-holdout" --holdout
+
+      - name: Check progressive recovery at permanent cutoffs
+        run: |
+          python -B ground-station/test_progressive.py "$RUNNER_TEMP/cuts"
+          python -B ground-station/test_arq.py "$RUNNER_TEMP/progressive" --progressive
 
       - name: Compare layered protection and long outages
         if: runner.os == 'Linux'

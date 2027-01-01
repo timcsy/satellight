@@ -263,8 +263,9 @@ def run(
     layered=False,
     long_test=False,
     tail_test=False,
+    progressive=False,
 ):
-    layered = layered or long_test or tail_test
+    layered = layered or long_test or tail_test or progressive
     random_gaps = random_gaps or holdout or long_test
     sliding = sliding or random_gaps or layered
     fountain = fountain or sliding
@@ -341,6 +342,8 @@ def run(
             for loss in (10, 30)
             for seed in range(60, 64)
         ]
+    if progressive:
+        modes=(1783,5879)
     rows = measure(dest, src, cases, modes)
     groups = defaultdict(list)
     for r in rows:
@@ -433,4 +436,5 @@ if __name__ == "__main__":
         "--layered" in sys.argv,
         "--long-test" in sys.argv,
         "--tail-test" in sys.argv,
+        "--progressive" in sys.argv,
     )

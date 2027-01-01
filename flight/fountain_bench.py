@@ -78,12 +78,20 @@ void loop(){}
 """
 
 
-def run():
+def run(progressive=False):
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         sketch = root / "probe"
         sketch.mkdir()
-        (sketch / "probe.ino").write_text(SKETCH)
+        code = SKETCH
+        if progressive:
+            # Hold the four critical groups fixed for a paired arithmetic benchmark.
+            code = code.replace("LayeredFountain", "ProgressiveFountain").replace(
+                "layered.append", "layered.phase=i<40?0:2; layered.append"
+            ).replace("advanceLayer()", "advanceProgress()").replace(
+                "layered.discard();", "layered.discard();layered.restart();"
+            )
+        (sketch / "probe.ino").write_text(code)
         lib = Path(__file__).resolve().parent / "SateLink"
         subprocess.run(
             [
@@ -122,9 +130,9 @@ def run():
         assert len(rows) == len(windows) == len(layers) == 2, out
         for row in layers:
             n, us, ram, reads, repairs = map(int, row)
-            assert reads == 480 and repairs == 144, out
+            assert (reads, repairs) == ((560,164) if progressive else (480,144)), out
             print(
-                f"{n} B, layered 192+{repairs}, {us} us, {us / reads:.1f} us/mix, {ram} B SRAM"
+                f"{n} B, {'progressive' if progressive else 'layered'} 192+{repairs}, {us} us, {us / reads:.1f} us/mix, {ram} B SRAM"
             )
         for row in windows:
             n, us, ram, reads = map(int, row)
@@ -142,3 +150,4 @@ def run():
 
 if __name__ == "__main__":
     run()
+    run(True)
