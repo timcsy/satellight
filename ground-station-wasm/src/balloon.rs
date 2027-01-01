@@ -47,9 +47,9 @@ fn adc(rows: &satelink::columns::Batch, c: &Value) -> Option<String> {
         }
         let cal = &c["calibration"][i];
         let x = if c["simulated"] == true {
-            v[0] as f64 * 0.0025
+            *v.first()? as f64 * 0.0025
         } else {
-            v[0] as f64 * cal[0].as_f64()? + cal[1].as_f64()?
+            *v.first()? as f64 * cal[0].as_f64()? + cal[1].as_f64()?
         };
         if !x.is_finite() {
             return None;
@@ -61,9 +61,58 @@ fn adc(rows: &satelink::columns::Batch, c: &Value) -> Option<String> {
         channels.into_iter().collect::<Option<Vec<_>>>()?.join(",")
     ))
 }
-pub fn render(data: &[u8]) -> Result<Value, &'static str> {
-    let pos = data.iter().position(|&b| b == 10).ok_or("缺少設定")?;
-    let c: Value = serde_json::from_slice(&data[..pos]).map_err(|_| "設定格式錯誤")?;
+type Batch = satelink::columns::Batch;
+
+// Both live presentation and file export follow the same sequence and clock.
+#[derive(Default)]
+struct Clock {
+    flight: Option<u32>,
+    seq: Option<u32>,
+    prev: Option<u32>,
+    elapsed: u64,
+}
+impl Clock {
+    fn advance(&mut self, id: u32, seq: u32, ms: u32) -> Result<bool, &'static str> {
+        if *self.flight.get_or_insert(id) != id {
+            return Err("請分開不同任務");
+        }
+        if self
+            .seq
+            .is_some_and(|n| !(1..0x80000000).contains(&seq.wrapping_sub(n)))
+        {
+            return Ok(false);
+        }
+        self.seq = Some(seq);
+        let dt = ms.wrapping_sub(*self.prev.get_or_insert(ms));
+        if dt < 0x80000000 {
+            self.elapsed += dt as u64;
+            self.prev = Some(ms);
+        }
+        Ok(true)
+    }
+}
+
+fn line(rows: &Batch, q: u8, temp: u8, c: &Value) -> Option<(usize, Option<String>)> {
+    let (_, k, s, v) = rows.last()?;
+    let i = match k {
+        35 if *s == temp => 0,
+        64 => 1,
+        1 | 32 => 2,
+        _ => return None,
+    };
+    let value = if q & 7 != 1 {
+        None
+    } else {
+        match i {
+            0 => Some(format!("$Temp,{:.2}\r\n", *v.first()? as f64 / 100.)),
+            1 => adc(rows, c),
+            _ => gga(v),
+        }
+    };
+    Some((i, value))
+}
+
+fn settings(c: &Value) -> Result<(u64, u8), &'static str> {
     let step = c["interval"]
         .as_u64()
         .filter(|x| matches!(x, 1 | 2 | 5 | 10 | 30 | 60))
@@ -73,26 +122,50 @@ pub fn render(data: &[u8]) -> Result<Value, &'static str> {
         .as_u64()
         .filter(|x| matches!(x, 18..=20))
         .ok_or("來源錯誤")? as u8;
-    let mut reader = Stream::default();
-    let mut flight = None;
-    let mut seq = None;
-    let mut prev = None;
-    let mut buckets = std::collections::BTreeMap::new();
-    let mut elapsed = 0u64;
-    let mut skipped = 0;
-    for f in reader.feed(&data[pos + 1..], true) {
-        if *flight.get_or_insert(f.id) != f.id {
-            return Err("請分開不同任務");
-        }
-        if seq.is_some_and(|n| !(1..0x80000000).contains(&f.seq.wrapping_sub(n))) {
-            skipped += 1;
+    Ok((step, temp))
+}
+
+// Process only newly validated frames. The caller owns the cursor, independent
+// of the receiver and of other missions. A null line invalidates that slot.
+pub fn preview(data: &[u8]) -> Result<Value, &'static str> {
+    type Input = (u32, u32, u32, u8, u8, Option<Batch>);
+    type State = (Option<u32>, Option<u32>, Option<u32>, u64);
+    let (config, (flight, seq, prev, elapsed), frames): (Value, State, Vec<Input>) =
+        serde_json::from_slice(data).map_err(|_| "文字轉換輸入錯誤")?;
+    let (step, temp) = settings(&config)?;
+    let mut clock = Clock {
+        flight,
+        seq,
+        prev,
+        elapsed,
+    };
+    let mut updates = vec![];
+    for (id, n, ms, k, q, rows) in frames {
+        if !clock.advance(id, n, ms)? || !matches!(k, 32 | 35 | 64 | 226..=228) {
             continue;
         }
-        seq = Some(f.seq);
-        let dt = f.ms.wrapping_sub(*prev.get_or_insert(f.ms));
-        if dt < 0x80000000 {
-            elapsed += dt as u64;
-            prev = Some(f.ms)
+        if let Some((slot, value)) = rows.as_ref().and_then(|r| line(r, q, temp, &config)) {
+            updates.push((clock.elapsed / step * step, slot, value));
+        }
+    }
+    Ok(json!([
+        [clock.flight, clock.seq, clock.prev, clock.elapsed],
+        updates
+    ]))
+}
+
+pub fn render(data: &[u8]) -> Result<Value, &'static str> {
+    let pos = data.iter().position(|&b| b == 10).ok_or("缺少設定")?;
+    let c: Value = serde_json::from_slice(&data[..pos]).map_err(|_| "設定格式錯誤")?;
+    let (step, temp) = settings(&c)?;
+    let mut reader = Stream::default();
+    let mut clock = Clock::default();
+    let mut buckets = std::collections::BTreeMap::new();
+    let mut skipped = 0;
+    for f in reader.feed(&data[pos + 1..], true) {
+        if !clock.advance(f.id, f.seq, f.ms)? {
+            skipped += 1;
+            continue;
         }
         if !matches!(f.k, 32 | 35 | 64 | 226..=228) {
             continue;
@@ -101,25 +174,13 @@ pub fn render(data: &[u8]) -> Result<Value, &'static str> {
             skipped += 1;
             continue;
         };
-        let (_, k, s, v) = rows.last().unwrap();
-        let i = match k {
-            35 if *s == temp => 0,
-            64 => 1,
-            1 | 32 => 2,
-            _ => continue,
+        let Some((i, value)) = line(&rows, f.q, temp, &c) else {
+            continue;
         };
         let lines = buckets
-            .entry(elapsed / step * step)
+            .entry(clock.elapsed / step * step)
             .or_insert_with(|| [None, None, None]);
-        lines[i] = if f.q & 7 != 1 {
-            None
-        } else {
-            match i {
-                0 => Some(format!("$Temp,{:.2}\r\n", v[0] as f64 / 100.)),
-                1 => adc(&rows, &c),
-                _ => gga(v),
-            }
-        };
+        lines[i] = value;
         if lines[i].is_none() {
             skipped += 1
         }

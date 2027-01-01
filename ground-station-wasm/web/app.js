@@ -214,7 +214,7 @@ function update() {
       s.backlog >= s.threshold ? "串口積壓 " + s.backlog + " B" : "",
       r.t && (!r.rx || r.rx_age > 4.5) ? "收訊中斷" : "",
       nofix ? "無有效定位，保留最後位置" : "",
-      stale("Tout") ? "外溫未更新" : "",
+      !textMode && !isLegacy() && stale("Tout") ? "外溫未更新" : "",
       v.TopQuality & 2 ? "頂面光感飽和" : "",
     ].filter(Boolean);
   $("recover").hidden = s.mode !== "fault";
@@ -230,11 +230,13 @@ function update() {
       nofix,
     ) +
     metric("電池電壓", "Vbatt", "V") +
-    metric("外部溫度", "Tout", "°C") +
+    (isLegacy() ? metric("內部溫度","Tin","°C") : textMode
+      ? metric($("brTemp").selectedOptions[0].textContent, tempKeys[textTemp()-18], "°C")
+      : metric("外部溫度", "Tout", "°C")) +
     tile(
       data.session?.endsWith("legacy") ? "已讀文字行" : "已驗證封包",
       r.total || 0,
-      "frames",
+      isLegacy() ? "行" : "frames",
     ) +
     tile(
       "缺口 / CRC",
@@ -248,8 +250,8 @@ function update() {
       v.utc_time ||
       (v.utc ? new Date(v.utc * 1000).toISOString().slice(11, 19) : "—"),
     "衛星數 / HDOP": nofix ? "—" : v.satellites + " / " + num(v.hdop),
-    定位接收時間: r.ts?.latitude
-      ? sim
+    [r.bucketMs != null ? "定位時間窗起點" : "定位接收時間"]: r.ts?.latitude
+      ? r.bucketMs != null ? "T+" + r.bucketMs/1000 + " s" : sim
         ? "T+" + r.ts.latitude + " s"
         : clock(r.ts.latitude)
       : "—",
@@ -464,6 +466,7 @@ async function poll() {
     rows = x.rows;
     r = rows.at(-1) || {};
     v = r.v || {};
+    presentTelemetry();
     if (!cfg) {
       cfg = s.cfg;
       setup();
@@ -673,7 +676,7 @@ function draw() {
     }
     let x = (i * w) / Math.max(1, a.length - 1),
       y = hi === lo ? h / 2 : 126 - ((t - lo) * 114) / (hi - lo);
-    ctx[pen ? "lineTo" : "moveTo"](x, y);
+    ctx[pen && !rows[rows.length-a.length+i].gapBefore ? "lineTo" : "moveTo"](x, y);
     pen = true;
   });
   ctx.stroke();

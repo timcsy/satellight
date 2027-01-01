@@ -35,6 +35,7 @@ jobs:
           node tests/reference.mjs
           node tests/mission.mjs
           node tests/mission-browser.mjs
+          node tests/text-view.mjs
           CHROME=1 node tests/classroom.mjs
           node tests/duplex.mjs
           (cd history/releases && sha256sum -c SHA256SUMS)

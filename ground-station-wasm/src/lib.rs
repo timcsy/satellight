@@ -74,6 +74,7 @@ impl Mission {
                 return wire(data[0], data[1], 1, t, t.wrapping_mul(1000), &data[2..])
             }
             10 => json!(satelink::parse(data).map(|f| frame(&f))),
+            11 => balloon::preview(data).unwrap_or_else(|e| json!({"error":e})),
             _ => json!(null),
         };
         serde_json::to_vec(&answer).unwrap()

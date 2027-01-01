@@ -20,11 +20,25 @@
         /></svg
       >Satellight</strong
     ><span id="mode"></span>
+    <div id="viewSwitch" role="group" aria-label="顯示格式">
+      <button id="binaryView" aria-pressed="true">二進位</button>
+      <button id="textView" aria-pressed="false">轉換文字</button>
+    </div>
     <div id="health"></div>
   </header>
   <nav id="nav"></nav>
   <aside id="notice" hidden></aside>
   <main>
+    <div id="textOptions" hidden>
+      <div class="row">
+        <strong>BalloonReceiver</strong>
+        <select id="viewStep" aria-label="文字取樣間隔"></select>
+        <select id="viewTemp" aria-label="文字溫度來源"></select>
+        <button id="textLog">下載整場文字檔</button>
+        <button id="textZip">BalloonReceiver ZIP</button>
+      </div>
+      <p id="textNotice"></p>
+    </div>
     <section id="flight">
       <div class="row">
         <h1>飛行總覽</h1>
@@ -53,11 +67,18 @@
         <article>
           <h2>導航資訊</h2>
           <div id="fix"></div>
+          <div id="textPanel" hidden>
+            <h2>轉換文字</h2>
+            <small id="textOffset"></small>
+            <pre id="textLines"></pre>
+          </div>
+          <div id="attPanel">
           <h2>酬載姿態</h2>
           <div class="attitude">
             <div id="sat"><i></i><i></i><i></i></div>
           </div>
           <div id="att"></div>
+          </div>
         </article>
       </div>
     </section>
@@ -133,7 +154,7 @@
         </div>
       </article>
       <article>
-        <h2>BalloonReceiver 教學回放包</h2>
+        <h2>BalloonReceiver 文字回放包</h2>
         <p>
           從上方正在檢視的整場任務產生低頻文字。保留 RX、BR
           分段、GPGGA、回放時間索引和來源說明。模擬資料會明確標記。

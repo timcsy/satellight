@@ -47,6 +47,7 @@ for (const [page, js] of Object.entries({
     read("receiver.js"),
     read("controller.js"),
     read("app.js"),
+    read("text-view.js"),
   ],
   workshop: [
     "const el = (id) => document.getElementById(id);",

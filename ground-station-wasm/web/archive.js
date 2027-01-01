@@ -56,7 +56,7 @@ function zip(files) {
     { type: "application/zip" },
   );
 }
-function balloonFiles(rec, interval, temp) {
+function balloonSettings(rec, interval, temp) {
   const simulated = rec.mode === "sim",
     settings = {
       simulated,
@@ -66,6 +66,10 @@ function balloonFiles(rec, interval, temp) {
         ? Array(7).fill([0.0025, 0])
         : rec.config.calibration,
     };
+  return settings;
+}
+function balloonFiles(rec, interval, temp) {
+  const settings = balloonSettings(rec, interval, temp), simulated = settings.simulated;
   const d = call(
     8,
     join(enc.encode(JSON.stringify(settings) + "\n"), rec.raw()),
