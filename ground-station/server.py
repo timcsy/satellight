@@ -174,7 +174,7 @@ class Handler(BaseHTTPRequestHandler):
         q = {k: v[0] for k, v in parse_qs(url.query).items()}
         path = url.path
         st = self.server.station
-        if path in ["/", "/app.js", "/style.css"]:
+        if path in ["/", "/app.js", "/style.css", "/lesson.html", "/lesson.js", "/lesson.json"]:
             file = BASE / "web" / (path[1:] or "index.html")
             return self.send(file, mimetypes.guess_type(file)[0] + "; charset=utf-8")
         if path == "/info":

@@ -231,3 +231,13 @@ GPGGA 分別 127522、25560 bytes，下載後與本機教材逐位元組相符�
 私庫採獨立程式副本，格式修改後需同步重測。
 
 [win-ci]: https://github.com/timcsy/satellight-windows-lab/actions/runs/53106311442
+
+## 2027-01-01 15:35 教師版文字與封包實驗
+
+保留學生自行設計訊息、撰寫程式、解讀回傳的體驗。教授的教學意圖尚待確認。
+地面站新增 /lesson.html。先約定一行文字、預測 Arduino 輸出，
+再將同一筆內溫編成 v1，最後手算隨機或自貼的三個 payload bytes。
+回放取 Windows CI 53106311442 對應教材前 30 秒，分別每 1、5 秒取末筆。
+本機 26 項單元測試與 Chrome verify_ui.py --fixture 通過，既有 CI 已呼叫此測試。
+下載的預設序列埠範例以 arduino:avr:uno 編譯成功，未燒錄或發射。
+待學生整合真實感測器與飛行程式，保存上傳版本及實際下行紀錄供核對。

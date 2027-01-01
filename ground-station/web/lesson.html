@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>我的第一筆遙測 · Satellight</title
+  ><link rel="stylesheet" href="/style.css" />
+  <style>
+    main {
+      max-width: 900px;
+    }
+    article {
+      margin: 18px 0;
+      padding: 22px;
+      background: var(--card);
+      border-radius: 12px;
+    }
+    pre,
+    code {
+      color: var(--accent);
+    }
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      padding: 14px;
+      background: #08131c;
+      border-radius: 7px;
+      line-height: 1.7;
+    }
+    input {
+      width: 175px;
+    }
+    summary {
+      cursor: pointer;
+    }
+    #stream {
+      height: 208px;
+      overflow: auto;
+    }
+    output {
+      display: block;
+      margin-top: 10px;
+      color: #ffcc7f;
+    }
+  </style>
+  <header>
+    <strong>Satellight</strong><span id="mode">離線模擬 · 不發射</span
+    ><a href="/">地面站</a>
+  </header>
+  <main>
+    <h1>我的第一筆遙測</h1>
+    <p>
+      兩人一組。一人寫飛行板的輸出規則，另一人只看收到的位元組。你們能還原同一筆溫度嗎？
+    </p>
+    <article>
+      <h2>01　先約定一行文字</h2>
+      <p>
+        把溫度乘 100 後存成整數。先選標頭與分隔符，再試著寫出 Arduino
+        會印出的完整一行。固定兩位小數，換行由程式補上。
+      </p>
+      <div class="row">
+        <label>標頭 <input id="tag" value="$Temp" maxlength="16" /></label>
+        <label
+          >分隔
+          <select id="sep">
+            <option>,</option>
+            <option>|</option>
+            <option>:</option>
+          </select></label
+        >
+        <label>溫度 °C <input id="temp" value="27.50" /></label>
+      </div>
+      <pre id="sketch"></pre>
+      <button id="save">下載序列埠練習 .ino</button>
+      <p>
+        把這段寫進自己的
+        sketch，將示範整數換成感測器的百分之一度讀值。先用序列監控視窗核對結果。只有
+        $Temp 搭配逗號是這裡驗證過的原版格式。
+      </p>
+      <label
+        >預測輸出 <input id="line" autocomplete="off" placeholder="不含換行"
+      /></label>
+      <button id="encode">核對並編碼</button><output id="note"></output>
+      <div id="encoded" hidden>
+        <h2>02　同一筆量測，兩種傳法</h2>
+        <pre id="bytes"></pre>
+        <p>
+          文字逐字送
+          ASCII。二進位直接送整數，低位元組先送。自訂標頭只在文字端使用，雙方另約定
+          v1 類型 0x23、內溫 ID 0x12。任務 1、序號 42、開機 1000 ms
+          是本次額外填入的示範值。
+        </p>
+        <details>
+          <summary>Arduino 如何送這三個 payload bytes？</summary>
+          <pre>
+uint16_t bits = uint16_t(raw);
+uint8_t payload[] = {0x12, uint8_t(bits), uint8_t(bits >> 8)};
+// 交給 v1 封包程式加標頭和 CRC，再用 Serial.write 送完整封包。</pre>
+        </details>
+      </div>
+    </article>
+    <article>
+      <h2>03　換你當地面站</h2>
+      <p>
+        另一筆內溫到了。框內只列出 payload，第一個 byte 是感測器 ID。請寫出原版
+        $Temp 文字行。
+      </p>
+      <label>隨機題或貼入三個 bytes <input id="quiz" maxlength="16" /></label>
+      <input
+        aria-label="解碼答案"
+        id="answer"
+        placeholder="$Temp,溫度"
+      /><button id="check">核對</button> <button id="next">換一題</button>
+      <output id="result"></output>
+      <details id="hint">
+        <summary>手算提示</summary>
+        <p>
+          第二個 byte 加上第三個 byte × 256（先把十六進位轉成十進位）。若結果 ≥
+          32768，減去 65536。最後除以 100。
+        </p>
+      </details>
+    </article>
+    <article>
+      <h2>04　如果當時用文字傳回來</h2>
+      <p>
+        同一段 30
+        秒模擬飛行。每個時間窗取各類最後一筆，依序是內溫、七路電壓、GPS。試著從
+        GPS 時間和高度找出兩種取樣間隔漏掉了哪些變化。
+      </p>
+      <div class="row">
+        <select aria-label="回傳間隔" id="rate">
+          <option value="1">每秒</option>
+          <option value="5">每 5 秒</option>
+        </select>
+        <button id="play">播放</button><button id="reset">重播</button
+        ><span id="count"></span>
+      </div>
+      <pre id="stream"></pre>
+      <p>
+        這是原版 RX
+        教材節錄，與上方自訂格式獨立。按時間窗展示，並未模擬電台延遲。降採樣後，原來的中間讀值無法從文字補回。
+      </p>
+    </article>
+  </main>
+  <script src="/lesson.js"></script>
+</html>

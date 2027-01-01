@@ -23,6 +23,40 @@ def check(browser, origin):
             else route.abort()
         ),
     )
+    from telemetry import packet
+
+    page.goto(origin + "/lesson.html")
+    page.fill("#line", "$Temp,27.5")
+    page.click("#encode")
+    expect(page.locator("#encoded")).to_be_hidden()
+    for raw in (2750, -32768, 32767, 0):
+        value = f"{raw / 100:.2f}"
+        page.fill("#temp", value)
+        page.fill("#line", "$Temp," + value)
+        page.click("#encode")
+        expect(page.locator("#encoded")).to_be_visible()
+        expected = packet(35, struct.pack("<Bh", 18, raw), 42, 1000)
+        for part in (expected[:19], expected[19:22], expected[22:]):
+            assert part.hex(" ").upper() in page.inner_text("#bytes")
+    page.fill("#tag", "$Team")
+    page.select_option("#sep", "|")
+    page.fill("#line", "$Team|0.00")
+    page.click("#encode")
+    expect(page.locator("#encoded")).to_be_visible()
+    payload = bytes.fromhex(page.input_value("#quiz"))
+    raw = struct.unpack("<Bh", payload)[1]
+    page.fill("#answer", f"$Temp,{raw / 100:.2f}")
+    page.click("#check")
+    expect(page.locator("#result")).to_contain_text("正確")
+    page.fill("#quiz", "12 FF FF")
+    page.fill("#answer", "$Temp,-0.01")
+    page.click("#check")
+    expect(page.locator("#result")).to_contain_text("正確")
+    page.click("#play")
+    expect(page.locator("#stream")).to_contain_text("080001.00")
+    page.select_option("#rate", "5")
+    expect(page.locator("#stream")).to_contain_text("080004.00")
+    expect(page.locator("#count")).to_contain_text("1 / 6")
     page.goto(origin)
     at = page.locator
     click = page.click
