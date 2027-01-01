@@ -535,3 +535,14 @@ IMU 或姿態。無效定位不輸出，實測 ADC 必須齊備七路校正。�
 預覽與匯出共用 satelink::messages。此版不改變課堂的選擇、觀察與驗證流程。
 在相同合成資料與校正條件下，18 組預覽與轉檔設定、84 個既有參考檔相符。
 比較範圍為衍生檔，並未聲稱文字可完整還原原始二進位，亦未執行 Windows 原版或實機電台。
+
+### teacher/backup 由 f9f855e 更新至 SateLink 0098d0f
+
+鎖定 SateLink.rev 共用來源，飛行端保留任務設定，課堂 ZIP 加入 AutoMessage。任務匯出清單分列 custom、pending、invalid，說明固定欄位降採樣與自訂逐筆還原的差別。自訂欄位不推測單位、校正或地圖意義。教學保留親寫 print、println、先對照文字再切換 BINARY_MODE 的路徑。原始感測與 SD 仍由任務程式負責，衍生檔不能取代原始 RX。
+
+本機從 ground-station-wasm 執行 tools/mission.sh，既有 CI 的 tests/classroom.mjs 新增呼叫 tests/for.mjs。用解壓的學生庫與 AutoMessage 改成 12 路合成整數，100 ms 一筆，1800 筆共 450 個 FOR 批次。含啟動 ACK 的下行 45154 B，完全無回傳 47412 B。兩者逐筆核對文字與相對時間，另驗證通用頁下載原始 BIN 及文字。中途加入先待同步再恢復已收到的樣本，丟棄或破壞一批各缺 4 筆且保留時間缺口。以上僅涵蓋送入編碼器的資料，未驗證類比量測或真實飛行無損。
+
+- boundary、reference、mission、mission-browser、text-view、classroom、duplex 及歷史雜湊通過。366 組傳輸對照零差異，84 個 BalloonReceiver 參考檔一致，18 組投影設定與 RX 不變測試通過。沿用參考檔，未重跑 Windows EXE。
+- 首次舊版測試 69 項中一項因 Print 替身缺少小數 print 與空 println 而編譯失敗，補齊後全部通過。仍有 SQLite ResourceWarning。瀏覽器新增分頁改由 browser 建立獨立離線頁後重測通過。
+- tools/boards.sh 36 組 AVR、tools/teensy.sh 33 組 Teensy 4.1 編譯通過。OneFlag 二進位版 SateLinkText.h:46 仍有陣列界限警告，待上游確認。未實測實板、電台、功耗或記憶體峰值。
+- 清除專案與暫存副本的 Rust target、本次隔離安裝的 Teensy 工具與編譯快取。保留發行 ZIP、測試紀錄、原始教材與歷史檔案。

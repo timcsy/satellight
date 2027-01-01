@@ -37,8 +37,10 @@ struct Print {
   size_t print(const char *s){return write((const uint8_t*)s,strlen(s));}
   template<class T> size_t print(T v){return print(std::to_string(v).c_str());}
   size_t println(const char *s){return print(s)+print("\r\n");}
-  size_t println(double x,int d){
-    char s[80];snprintf(s,sizeof s,"%.*f",d,x);return println(s);
+  size_t println(){return print("\r\n");}
+  size_t println(double x,int d){size_t n=print(x,d);return n+println();}
+  size_t print(double x,int d){
+    char s[80];snprintf(s,sizeof s,"%.*f",d,x);return print((const char*)s);
   }
 };
 """

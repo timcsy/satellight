@@ -344,3 +344,8 @@ satellight 單向引用獨立 SateLink。任務欄位、教學、飛行策略、
 
 SateLink 提供逐封包與時間窗兩種轉換，任務站維持原有時間窗設定。
 校正參數、來源意義、任務地圖和 ZIP 命名留在本專案。
+
+### 教師備援版同步 SateLink 0098d0f
+
+- 已完成飛行端、通用接收頁與任務 WASM 同版建置。任務保留 SECEP、RadioTemperature、舊檔回放與文字投影。自訂訊息用課堂包的 AutoMessage 和 SateLink.html，學生仍親自決定格式、單位與精度。
+- 已完成模擬及交叉編譯。待驗項目包括 Teensy 4.1 實板、E220 雙端、實際 SD 原始資料與長時間收訊。追蹤 OneFlag 編譯警告與舊 Python 測試的 SQLite 連線警告。

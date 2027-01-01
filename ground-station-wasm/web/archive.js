@@ -99,6 +99,9 @@ function balloonFiles(rec, interval, temp) {
       temperature: ["Tin", "Tout", "Tsink"][temp - 18],
       power_order: powerNames,
       counts: { Temp: d.counts[0], ADC: d.counts[1], GPGGA: d.counts[2] },
+      custom: d.custom,
+      pending: d.pending,
+      invalid: d.invalid,
       skipped: d.skipped,
       errors: d.errors,
       segments: d.parts.length,
@@ -110,7 +113,7 @@ function balloonFiles(rec, interval, temp) {
   );
   files["README.txt"] =
     (simulated ? "模擬紀錄" : "任務衍生檔") +
-    "。每批只取末筆，每個區間取最後一筆。保留原始 BIN。用 BalloonReceiver 的 Data From File 選取 SerialPortRx 檔。BR 分段是同一份資料，GPGGA 分檔已補零且保留舊校驗碼，不能當 NMEA 來源。";
+    "。固定任務欄位每批只取末筆，每個區間取最後一筆。自訂訊息依原採樣順序逐筆還原，未同步或無效者不補值。manifest.json 的 custom、pending、invalid 分別記錄還原、待同步與無效計數。保留原始 BIN。用 BalloonReceiver 的 Data From File 選取 SerialPortRx 檔。BR 分段是同一份資料，GPGGA 分檔已補零且保留舊校驗碼，不能當 NMEA 來源。";
   return files;
 }
 function timeline(rec) {

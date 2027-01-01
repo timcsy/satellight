@@ -1,3 +1,4 @@
+import { verifyFOR } from "./for.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -25,6 +26,7 @@ try {
     fs.readFileSync("SateLink.rev"),
   );
   for (const name of [
+    "AutoMessage",
     "RadioTemperature",
     "TelemetryBasic",
     "TelemetryBatch",
@@ -52,6 +54,7 @@ try {
     assert.equal(await p.locator("video, #exercise, #sketch").count(), 0);
     assert.equal(await p.locator('a[href="lab.html"]').count(), 0);
   }
+  await verifyFOR(p, file);
   await p.goto(url("SateLink.html"));
   assert.equal(await p.locator("#baud").inputValue(), "115200");
   await p.selectOption("#baud", "9600");

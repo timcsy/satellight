@@ -7,7 +7,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/SateLink/examples" "$tmp/classroom"
 cp -R dist/arduino/SateLink/src dist/arduino/SateLink/library.properties dist/arduino/SateLink/SateLink.rev "$tmp/SateLink/"
-for demo in TelemetryBasic TelemetryBatch Signal MultiSensor RadioTemperature;do
+for demo in AutoMessage TelemetryBasic TelemetryBatch Signal MultiSensor RadioTemperature;do
  cp -R "dist/arduino/SateLink/examples/$demo" "$tmp/SateLink/examples/"
 done
 cp CLASSROOM.md "$tmp/SateLink/README.md"
