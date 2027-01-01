@@ -82,6 +82,16 @@ class ExportTests(unittest.TestCase):
             ),
         )
 
+        capture = self.root / "capture"
+        capture.mkdir()
+        for path in (self.root / "Log").glob("*.log"):
+            if not path.name.startswith("SerialPortRx"):
+                (capture / path.name).write_bytes(path.read_bytes())
+        self.assertFalse(compare(self.root, capture))
+        self.assertTrue(compare(self.root, capture, file_mode=True))
+        next(capture.glob("BR_*")).unlink()
+        self.assertFalse(compare(self.root, capture, file_mode=True))
+
     def test_gps_precision_and_invalid(self):
         self.assertEqual(coordinate(229999999, 2), "2300.0000")
         p = GNSS.pack(1800000000, -230000000, -1200000000, 1234, 1, 7, 80)

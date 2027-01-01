@@ -219,12 +219,15 @@ def render(db, name, cfg, interval=1, temp_id=18, port_index=0):
 有效筆數：{dict(counts)}。略過：{dict(skips)}。
 回放用 {rxfile}。BR 分段是同一串資料，不要重複傳送。
 GPGGA 分檔依原程式補空欄，並保留原 checksum，不用作 NMEA 來源。
-解壓縮後以 Windows 虛擬串口配對，讓 BalloonReceiver 開其中一端，例如 COM7。
+解壓後在原版 Map 取消勾選 Enable/Disable Refresh Plot，選取上述 RX 檔。
+勾選 Data From File，確認 File OK，再勾回 Refresh Plot，到 Monitor 看結果。
+檔案模式會快速讀取。關閉原版後以 py replay_br.py --compare-file "D:/test/Log" 比對。
+若需依時間回放，以 Windows 虛擬串口配對，讓 BalloonReceiver 開其中一端，例如 COM7。
 另一端若為 COM8，執行 py -m pip install pyserial 後，
 執行 py replay_br.py --virtual-port COM8 --baud 9600。兩端速率須一致。
 僅限離線虛擬串口，不可接實體電台。無參數執行只核對資料，不會開埠。
 關閉原版軟體後，可執行 py replay_br.py --compare "D:/test/Log" 比對該次獨立紀錄。
-尚未經原版 Windows EXE 逐位元組實測。請保留 manifest.json。
+個別匯出包仍須獨立驗證。請保留 manifest.json。
 """,
         )
     return output.getvalue()

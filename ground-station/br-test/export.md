@@ -55,5 +55,15 @@ py replay_br.py --compare "D:/test/Log"
 ~~~
 
 最後一行須等原程式關閉後執行，只比較該次輸出的內容，BR 分段先串接。
-未提供 --virtual-port 時不會寫入串口。未經 Windows 原版實跑比對前，
-只能確認輸出與工作坊範例、靜態分析及本機回放測試相符，不能聲稱逐檔完全一致。
+未提供 --virtual-port 時不會寫入串口。
+
+## 原版快速檔案回放
+
+在獨立副本開啟 Map，取消勾選 Enable/Disable Refresh Plot。
+指定解壓後的 `Log/SerialPortRx*.log`，勾選 Data From File，確認 File OK。
+重新勾選 Refresh Plot，切到 Monitor 檢查筆數。原版會加速讀取。
+關閉原版後執行 `py replay_br.py --compare-file "D:/test/Log"`。
+檔案回放不經串口，只比對 BR 與 GPGGA，請使用該次獨立的輸出目錄。
+
+Windows Server 2022 實測 30 分鐘教材每秒及每五秒各一組，兩者均通過。
+測試直接填入檔案路徑，未驗證選檔對話框、實體串口、檔名或分段邊界。

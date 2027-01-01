@@ -220,3 +220,14 @@ Python 串流核心以合成資料通過三組單元測試，未接硬體。已�
 - [ ] 補回既有編譯與 GitHub Actions 執行紀錄的日期、commit 和連結。
 - [ ] 建立硬體、韌體、地面站、封包 schema 與 3D 模型的版本/組態基線。
 - [ ] 每次實驗記錄程序、成功判準、儀器/校正、原始檔位置、結果和異常。
+
+## 2027-01-01 15:24 臺灣時間 原版 Windows 檔案回放
+
+[私有 Windows CI][win-ci]
+以原版 BalloonReceiver 載入 30 分鐘模擬教材，三類計數各 1801 與 361。
+末筆 UTC、海拔、溫度及七路電壓通過。BR 串接後分別 221174、44332 bytes，
+GPGGA 分別 127522、25560 bytes，下載後與本機教材逐位元組相符。
+檔案模式略過串口，仍待驗證實際 RX 紀錄、即時分段及硬體。
+私庫採獨立程式副本，格式修改後需同步重測。
+
+[win-ci]: https://github.com/timcsy/satellight-windows-lab/actions/runs/53106311442

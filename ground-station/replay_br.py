@@ -50,7 +50,7 @@ def validate(folder):
     return events
 
 
-def compare(folder, capture):
+def compare(folder, capture, *, file_mode=False):
     """Compare one isolated BalloonReceiver session after closing the EXE."""
 
     def read(base, pattern):
@@ -60,7 +60,10 @@ def compare(folder, capture):
         return b"".join(path.read_bytes() for path in files)
 
     ok = True
-    for pattern in ["SerialPortRx*.log", "BR_*.log", "GPGGA_*.log"]:
+    patterns = ["BR_*.log", "GPGGA_*.log"]
+    if not file_mode:
+        patterns.insert(0, "SerialPortRx*.log")
+    for pattern in patterns:
         expected = read(folder / "Log", pattern)
         if expected is None:
             continue
@@ -102,14 +105,17 @@ if __name__ == "__main__":
     source = p.add_mutually_exclusive_group()
     source.add_argument("--virtual-port")
     source.add_argument("--compare", type=Path)
+    source.add_argument("--compare-file", type=Path)
     p.add_argument("--baud", type=int, default=9600)
     args = p.parse_args()
     events = validate(Path(__file__).resolve().parent)
     print("Verified replay groups:", len(events))
-    if args.compare:
-        raise SystemExit(
-            0 if compare(Path(__file__).resolve().parent, args.compare) else 1
+    capture = args.compare or args.compare_file
+    if capture:
+        ok = compare(
+            Path(__file__).resolve().parent, capture, file_mode=bool(args.compare_file)
         )
+        raise SystemExit(0 if ok else 1)
     if args.virtual_port:
         import serial
 
