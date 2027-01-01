@@ -1,5 +1,8 @@
 #pragma once
 #include <stdint.h>
+#ifdef __AVR__
+#include <util/crc16.h>
+#endif
 #include <string.h>
 
 namespace SatellightText {
@@ -12,14 +15,29 @@ struct Frame {
 
 namespace detail {
 inline void put(uint8_t *out, uint32_t x, uint8_t n) {
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+  memcpy(out, &x, n);
+#else
   while (n--) { *out++ = uint8_t(x); x >>= 8; }
+#endif
 }
-inline void seal(uint8_t *b, uint16_t end) {
-  uint16_t crc = 0xffff;
-  for (int i=2; i<end; ++i) {
+// CRC-16/CCITT-FALSE. Fold the three constant header bytes at compile time.
+constexpr uint16_t crcBits(uint16_t x, unsigned bits=8) {
+  return bits ? crcBits(uint16_t((x<<1) ^ ((x&0x8000u)?0x1021u:0)),bits-1) : x;
+}
+constexpr uint16_t headerCRC(uint8_t type, uint8_t flags) {
+  return crcBits(crcBits(crcBits(0xffffu ^ 0x100u) ^ (uint16_t(type)<<8)) ^
+                 (uint16_t(flags)<<8));
+}
+inline void seal(uint8_t *b, uint16_t end, uint16_t crc=0xffff, uint8_t start=2) {
+  for (uint16_t i=start; i<end; ++i) {
+#ifdef __AVR__
+    crc = _crc_xmodem_update(crc,b[i]);
+#else
     uint8_t x = (crc >> 8) ^ b[i];
     x ^= x >> 4;
     crc = (crc << 8) ^ (uint16_t(x) << 12) ^ (uint16_t(x) << 5) ^ x;
+#endif
   }
   put(b+end, crc, 2);
 }
@@ -48,7 +66,8 @@ inline bool temperature(int16_t raw, bool valid, uint8_t sensor, uint32_t flight
   b[0]='S'; b[1]='L'; b[2]=1; b[3]=35; b[4]=valid ? 1 : 4;
   put(b+5, flight, 4); put(b+9, seq, 4); put(b+13, ms, 4);
   put(b+17, 3, 2); b[19]=sensor; put(b+20, uint16_t(raw), 2);
-  detail::seal(b,22);
+  constexpr uint16_t good=detail::headerCRC(35,1), bad=detail::headerCRC(35,4);
+  detail::seal(b,22,valid?good:bad,5);
   return true;
 }
 
@@ -108,8 +127,8 @@ inline bool unitK(const char *line, uint8_t sensor, uint32_t flight,
 } // namespace SatellightText
 
 namespace SatellightText {
-enum Schema { UnitJ, UnitK };
-enum Status { Pending, Sent, BadLine, TooLong, ShortWrite, Buffered, Skipped };
+enum Schema : uint8_t { UnitJ, UnitK };
+enum Status : uint8_t { Pending, Sent, BadLine, TooLong, ShortWrite, Buffered, Skipped };
 }
 #ifdef ARDUINO
 #include <Arduino.h>

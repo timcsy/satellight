@@ -35,6 +35,12 @@ jobs:
             done
           done
 
+      - name: Verify AVR output with the station decoder
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y simavr
+          python3 -B flight/verify_avr.py
+
   receiver:
     strategy:
       matrix:

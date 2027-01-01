@@ -104,6 +104,23 @@ int main(){
   limited.blocked=true;
   assert(!Telemetry.println("SECEP,2,TEMP,15.00"));
   assert(Telemetry.status()==SateLink::ShortWrite);
+  // Compare the optimized gate to the original phase rule across wrap,
+  // oversampling, missed slots, fractional spacing and long pauses.
+  Print timeline;
+  for(uint32_t hz: {1u,3u,10u,104u,999u,1000u}){
+    assert(Telemetry.begin(timeline,false));
+    assert(Telemetry.setSampleRate(hz));
+    uint32_t last=0,phase=0;
+    clockMs=0xffffff00;
+    for(uint32_t i=0;i<2500;i++){
+      clockMs+=(i%151==0 ? 1001u : i%31);
+      uint32_t dt=clockMs-last;
+      bool expected=!i || dt>=1000 || dt*hz+phase>=1000;
+      if(expected){ phase=i?((dt%1000)*hz+phase)%1000:0;last=clockMs; }
+      assert(Telemetry.println("x"));
+      assert((Telemetry.status()==SateLink::Sent)==expected);
+    }
+  }
   fwrite(rf.bytes.data(),1,rf.bytes.size(),stdout);
 }
 """

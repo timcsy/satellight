@@ -1,4 +1,4 @@
-# SateLink 教師實驗版 0.3
+# SateLink 教師實驗版 0.4
 
 在 Arduino IDE 以 ZIP 安裝，於範例選單開啟 SateLink。
 先在 USB 練習，範例不會設定無線電。每次修改 BINARY_MODE 後須重新編譯上傳。

@@ -68,7 +68,8 @@ template <uint8_t N, class Difference=Delta8> class TemperatureBatch {
       }
     }
     detail::put(b+17,pos-19,2);
-    detail::seal(b,pos);
+    constexpr uint16_t seed=detail::headerCRC(0xE2,1);
+    detail::seal(b,pos,seed,5);
     return port.write(b,pos+2)==size_t(pos+2);
   }
 

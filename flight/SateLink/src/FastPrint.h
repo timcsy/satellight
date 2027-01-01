@@ -63,7 +63,7 @@ class FastPrint {
     :port_(port),schema_(schema),sensor_(sensor),flight_(flight),seq_(first){}
   Status status() const { return step_==Start ? last_ : Pending; }
   uint32_t errors() const { return errors_; }
-  bool print(const char *s) {
+  inline __attribute__((always_inline)) bool print(const char *s) {
     if (s && step_==Start && schema_==UnitJ && !strcmp(s,"SECEP,")) step_=Sequence;
     else if (s && step_==Start && schema_==UnitK && !strcmp(s,"$Temp,")) step_=Value;
     else if (s && step_==Tag && !strcmp(s,",TEMP,")) step_=Value;
