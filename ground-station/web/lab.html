@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>通訊實驗室 · Satellight</title
+  ><link rel="stylesheet" href="/style.css" />
+  <style>
+    main {
+      max-width: 1180px;
+    }
+    .pair {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    @media (max-width: 740px) {
+      .pair {
+        display: block;
+      }
+    }
+    label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      color: #c6d9e8;
+    }
+    input:not([type="checkbox"]) {
+      width: 110px;
+    }
+    input[type="checkbox"] {
+      width: 18px;
+    }
+    input.long {
+      width: 260px;
+    }
+    article {
+      padding: 20px;
+    }
+    h2 {
+      margin-bottom: 12px;
+    }
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      color: #b5f6dc;
+      background: #08141e;
+      padding: 12px;
+      border-radius: 8px;
+      font:
+        13px/1.65 ui-monospace,
+        monospace;
+      max-height: 330px;
+      overflow: auto;
+    }
+    .row {
+      margin: 10px 0;
+    }
+    summary {
+      cursor: pointer;
+      color: var(--accent);
+    }
+    .accent {
+      color: var(--accent);
+    }
+    #run {
+      background: #69e5c0;
+      color: #0b141e;
+      font-weight: bold;
+    }
+    #track {
+      height: auto;
+      max-width: 550px;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    #status {
+      color: #ffcc7f;
+    }
+    #ground {
+      border-top: 3px solid #76bbfe;
+    }
+    #flightSide {
+      border-top: 3px solid var(--accent);
+    }
+  </style>
+  <header>
+    <strong>Satellight</strong><span id="mode">模擬 · 不開啟串口</span
+    ><a href="/">地面站</a><a href="/lesson.html">Arduino 與手算解碼</a>
+  </header>
+  <main>
+    <h1>通訊實驗室</h1>
+    <p>
+      先用文字完成 J1 到
+      K3。兩人分別負責飛行板與地面站，先約定格式，再各自設定。完成後保留相同情境，分別切換兩端到二進位，重做並比較。
+    </p>
+    <form id="config">
+      <article>
+        <div class="row">
+          <label
+            >練習
+            <select id="task">
+              <option value="chat">J1　雙向終端與 PING</option>
+              <option value="hello">J2　序號與缺號率</option>
+              <option value="temp">J3　溫度與 NA</option>
+              <option value="gps">J4 / K3　GNSS 與地圖</option>
+              <option value="monitor">K1 / K2　自訂溫度</option>
+              <option value="adc">K2　七路電壓</option>
+            </select></label
+          >
+          <label
+            >通道
+            <select id="scene">
+              <option value="normal">正常</option>
+              <option value="loss">每三筆漏一筆</option>
+              <option value="duplicate">每三筆重複一筆</option>
+              <option value="delay">每三筆延遲 1.6 秒</option>
+              <option value="damage">損毀第 1、4 筆</option>
+              <option value="nofix">GNSS 未定位</option>
+            </select></label
+          >
+        </div>
+        <p id="mission"></p>
+        <details>
+          <summary>課堂驗收單 · 請依序保存三份證據</summary>
+          <ol>
+            <li>
+              K1　先用 *
+              檢查原始文字、標頭、逗號、欄位順序及完整定位句。截圖並下載 RX。
+            </li>
+            <li>
+              K2　切換到實際標頭重解。填入預測值，再核對
+              Monitor，記下判斷依據並下載 JSON。
+            </li>
+            <li>
+              K3　選 GNSS，核對有效定位、切換底圖並保存 PNG
+              和設定。重做一次無定位測試。
+            </li>
+          </ol>
+          <p>
+            J 系列的 SECEP、K 系列的 $
+            標頭分開設定。模擬時間只供排序，不代表感測器或無線電實際速率。
+          </p>
+        </details>
+        <details>
+          <summary>遇到困難？查看兩端約定</summary>
+          <p id="help"></p>
+          <p>
+            模擬頻道須一致。序號從 1 開始，文字以 CR LF 結束。K 的欄位從 1
+            數，標頭佔第 1 欄。二進位溫度已除以 100、ADC 已除以
+            400，再套用監控倍率。終端及 Hello 用課堂擴充類型
+            E0、E1，沒有連到飛行指令。
+          </p>
+        </details>
+      </article>
+      <div class="pair">
+        <article id="flightSide">
+          <h2>01　飛行端 · OBC</h2>
+          <div class="row">
+            <label
+              >格式
+              <select id="tx">
+                <option value="text">ASCII 文字</option>
+                <option value="bin">SL v1 二進位</option>
+              </select></label
+            ><label>頻道 <input id="channel" value="1" maxlength="4" /></label>
+          </div>
+          <div data-tasks="chat gps">
+            <label
+              ><input type="checkbox" id="practice" />Starter 填空模式</label
+            >
+            <small
+              >只解讀下列空格，不執行任意 Arduino
+              程式。切到二進位會沿用相同收發邏輯。</small
+            >
+          </div>
+          <div data-tasks="chat" id="chatDemo">
+            <div class="row">
+              <label
+                ><input type="checkbox" id="ping" />收到完整 PING 後回
+                PONG</label
+              >
+            </div>
+          </div>
+          <div id="chatCode" hidden>
+            <p>收到完整的一行後，比對指令並送回應。請填入字串內容。</p>
+            <code
+              >if (strcmp(cmd, "<input
+                aria-label="指令"
+                id="command"
+                maxlength="16"
+              />") == 0)<br />RF_UART.println("<input
+                aria-label="回應"
+                id="reply"
+                maxlength="16"
+              />");</code
+            >
+          </div>
+          <div data-tasks="temp monitor">
+            <div class="row">
+              <label
+                >起始值 0.01 °C
+                <input
+                  type="number"
+                  id="raw"
+                  value="2631"
+                  min="-32768"
+                  max="32758"
+                  required
+              /></label>
+              <label
+                >感測器 ID
+                <input
+                  type="number"
+                  id="sensor"
+                  min="18"
+                  max="20"
+                  value="18"
+                  required
+              /></label>
+            </div>
+            <label
+              ><input type="checkbox" checked id="invalid" />第 4
+              筆測溫失敗</label
+            >
+          </div>
+          <div data-tasks="monitor">
+            <div class="row">
+              <label
+                >標頭 <input id="tag" value="$Temp" maxlength="21"
+              /></label>
+              <label
+                >分隔
+                <select id="sep">
+                  <option>,</option>
+                  <option>|</option>
+                  <option>:</option>
+                </select></label
+              >
+            </div>
+            <label><input type="checkbox" id="integer" />文字送原始整數</label>
+          </div>
+          <div data-tasks="adc">
+            <label
+              ><input
+                type="checkbox"
+                id="swap"
+              />交換電池與太陽能的量測值</label
+            >
+          </div>
+          <div data-tasks="gps">
+            <div class="row">
+              <label
+                >選句
+                <select id="target">
+                  <option>GGA</option>
+                  <option>RMC</option>
+                </select></label
+              >
+            </div>
+            <p>
+              每秒兩組候選句。先收齊再校驗，暫存最新有效句，每秒最多送一筆。RMC
+              不含高度，僅做文字實驗。
+            </p>
+            <div id="gpsDemo">
+              <label
+                ><input
+                  type="checkbox"
+                  id="forward"
+                  checked
+                />RF_UART.println(latest)</label
+              >
+              <label
+                ><input
+                  type="checkbox"
+                  id="echo"
+                  checked
+                />Serial.println(latest) · USB</label
+              >
+            </div>
+            <div id="gpsCode" hidden>
+              <p>
+                填入兩個輸出物件。留空代表略過該行，試著只印
+                USB，再讓地面收到相同句子。
+              </p>
+              <code
+                ><input
+                  id="port1"
+                  aria-label="輸出一"
+                  maxlength="12"
+                />.println(latest);<br />
+                <input
+                  id="port2"
+                  aria-label="輸出二"
+                  maxlength="12"
+                />.println(latest);</code
+              >
+            </div>
+          </div>
+          <p id="schema"></p>
+        </article>
+        <article id="ground">
+          <h2>02　地面站 · GS</h2>
+          <div class="row">
+            <label
+              >格式
+              <select id="rx">
+                <option value="text">ASCII 文字</option>
+                <option value="bin">SL v1 二進位</option>
+              </select></label
+            ><label>頻道 <input id="listen" value="1" maxlength="4" /></label>
+          </div>
+          <div class="row" id="textFields">
+            <label
+              >辨認標頭
+              <input
+                id="header"
+                value="*"
+                list="headers"
+                maxlength="21" /></label
+            ><datalist id="headers">
+              <option>*</option>
+              <option>SECEP</option>
+              <option>$Temp</option>
+              <option>$ADC</option>
+              <option>$GPGGA</option>
+              <option>$GPRMC</option></datalist
+            ><label
+              >分隔
+              <select id="delimiter">
+                <option>,</option>
+                <option>|</option>
+                <option>:</option>
+              </select></label
+            >
+          </div>
+          <div class="row" id="binaryFields">
+            <label
+              >類型
+              <select id="kind">
+                <option value="224">E0 終端</option>
+                <option value="225">E1 Hello</option>
+                <option value="35">23 溫度</option>
+                <option value="64">40 電壓</option>
+                <option value="32">20 GNSS</option>
+              </select></label
+            ><label
+              >預期 ID
+              <input
+                id="expect"
+                type="number"
+                value="18"
+                min="0"
+                max="255"
+                required
+            /></label>
+          </div>
+          <div class="row">
+            <label
+              >欄位
+              <input
+                id="column"
+                type="number"
+                value="2"
+                min="1"
+                max="32"
+                required
+            /></label>
+            <label
+              >倍率
+              <input
+                type="number"
+                step="any"
+                id="gain"
+                value="1"
+                required /></label
+            ><label
+              >偏移
+              <input type="number" id="bias" value="0" step="any" required
+            /></label>
+          </div>
+          <p>
+            * 只讀終端。SECEP 依固定結構解析。欄位可選 K 溫度與電壓，v1 電壓第 2
+            欄對應通道 0。
+          </p>
+        </article>
+      </div>
+      <article>
+        <div class="row" data-tasks="chat">
+          <label
+            >方向
+            <select id="direction">
+              <option value="down">飛行端 → 地面</option>
+              <option value="up">地面 → 飛行端</option>
+            </select></label
+          >
+          <label
+            >訊息
+            <input
+              class="long"
+              id="message"
+              maxlength="64"
+              value="Hello from SECEP!"
+          /></label>
+        </div>
+        <div class="row">
+          <button id="run">送出實驗</button
+          ><button type="button" id="review" disabled>用地面站新設定重解</button
+          ><span id="status" role="status"></span>
+        </div>
+        <small
+          >以模擬時間一次跑完。每輪獨立記錄，重解只改判讀方式。J1
+          上行由地面格式發送、飛行格式接收。兩端頻道不同模擬完全收不到。</small
+        >
+      </article>
+    </form>
+    <div id="results" hidden>
+      <div class="row">
+        <h2>實驗紀錄</h2>
+        <select id="history" aria-label="選擇實驗"></select
+        ><button id="rawFile">下載 RX 原始位元組</button
+        ><button id="report">下載實驗紀錄</button>
+      </div>
+      <p id="overview"></p>
+      <div class="pair">
+        <article>
+          <h2>發送紀錄 · TX</h2>
+          <pre id="sent"></pre>
+          <details id="source">
+            <summary>飛行板 USB 與 GNSS 篩選紀錄</summary>
+            <pre id="trace"></pre>
+          </details>
+        </article>
+        <article>
+          <h2>原始接收 · RX</h2>
+          <pre id="received"></pre>
+          <small>依抵達順序保留所有位元組。非可列印資料切換為十六進位。</small>
+        </article>
+      </div>
+      <article>
+        <h2>核對實驗</h2>
+        <div class="row">
+          <label
+            >預測缺號率 %
+            <input id="guess" type="number" min="0" max="100" /></label
+          ><button id="grade">核對</button><output id="feedback"></output>
+        </div>
+        <div class="row">
+          <label
+            >第一個有效監控值
+            <input id="prediction" type="number" step="any" /></label
+          ><button id="compare">驗算</button><output id="comparison"></output>
+        </div>
+        <label
+          >我的查證紀錄
+          <input
+            class="long"
+            id="notes"
+            maxlength="400"
+            placeholder="現象、原因與修正方式，會寫入 JSON"
+        /></label>
+        <br /><button id="reveal">查看 Counter 與 Monitor</button>
+        <div id="decoded" hidden>
+          <pre id="summary"></pre>
+          <pre id="values"></pre>
+          <details id="reconstructed">
+            <summary>從收到的二進位還原 K 文字欄位</summary>
+            <p>
+              依物理量重建，無法還原自訂標頭、原始精度或未傳送的欄位。NA
+              及無定位不產生虛構讀數。
+            </p>
+            <pre id="rebuilt"></pre>
+          </details>
+        </div>
+        <details>
+          <summary>兩端設定快照</summary>
+          <pre id="snapshot"></pre>
+        </details>
+      </article>
+      <article id="mapPanel">
+        <h2>K3　定位與軌跡</h2>
+        <div class="row">
+          <label
+            >底圖
+            <select id="chart"></select></label
+          ><button id="png">保存地圖 PNG</button>
+        </div>
+        <p id="location"></p>
+        <canvas id="track" width="640" height="640"></canvas>
+      </article>
+    </div>
+  </main>
+  <script src="/lab.js"></script>
+</html>
