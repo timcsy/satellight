@@ -98,6 +98,13 @@ async function refresh() {
   options("sessions", pairs(info.sessions));
   options("ports", { "": "選擇串口", ...pairs(info.ports) });
   if (cfg && info.ports.includes(cfg.port)) $("ports").value = cfg.port;
+  let labels = Array.from(
+    new Set(
+      Object.keys(info.maps).map((k) => k.replace(/_z[0-9]+[.]bmp$/i, "")),
+    ),
+  );
+  options("region", pairs(labels));
+  if (!init && labels.includes("NCKU")) $("region").value = "NCKU";
   levels();
 }
 function live() {
@@ -148,12 +155,23 @@ function table(head, body) {
     "</tbody></table>"
   );
 }
+let cleared = {},
+  frozen = false,
+  edit = -1;
 function update() {
   let sim = data.session?.endsWith("sim"),
     replay = !!session;
   $("mode").textContent =
     (replay ? "回放 · " : "") +
-    (sim ? "模擬資料" : data.session ? "串口資料" : "待機");
+    (sim
+      ? "模擬資料"
+      : data.session?.endsWith("legacy")
+        ? "舊文字 · 重建時間"
+        : data.session?.endsWith("binary")
+          ? "二進位檔 · 重建時間"
+          : data.session
+            ? "串口資料"
+            : "待機");
   $("health").textContent =
     (s.mode === "idle"
       ? "未錄製"
@@ -172,16 +190,45 @@ function update() {
     s.segments +
     " 段　磁碟 " +
     num(s.free / 1e9, 1) +
-    " GB";
+    " GB" +
+    "　最後收訊 " +
+    clock(s.last_rx) +
+    "　缺口 " +
+    (s.quality?.gap || 0) +
+    " / CRC " +
+    (s.quality?.crc || 0);
+  if (s.disconnected)
+    $("health").textContent += "　斷線自 " + clock(s.disconnected);
+  $("cmdState").textContent =
+    s.mode === "sim"
+      ? ["28V", "PPS", "SAFE"]
+          .map((k) => k + (s.commands[k] ? " 開" : " 關"))
+          .join(" · ")
+      : "僅限模擬";
+  $("cmd").disabled =
+    $("dry").disabled =
+    $("dryBatch").disabled =
+      s.mode !== "sim";
+  for (let op of $("cmd").options)
+    op.disabled =
+      {
+        PPS_START: s.commands.PPS,
+        PPS_STOP: !s.commands.PPS,
+        "28V_ON": s.commands["28V"],
+        "28V_OFF": !s.commands["28V"],
+      }[op.value] || false;
+  if ($("cmd").selectedOptions[0]?.disabled) $("cmd").value = "NOP";
   let nofix = !v.fix || stale("fix"),
     warn = [
       s.error,
+      s.full ? "接收緩衝曾滿 " + s.full + " 次，請核對序號" : "",
       s.backlog >= s.threshold ? "串口積壓 " + s.backlog + " B" : "",
       r.t && (!r.rx || r.rx_age > 4.5) ? "收訊中斷" : "",
       nofix ? "無有效定位，保留最後位置" : "",
       stale("Tout") ? "外溫未更新" : "",
       v.TopQuality & 2 ? "頂面光感飽和" : "",
     ].filter(Boolean);
+  $("recover").hidden = s.mode !== "fault";
   $("notice").hidden = !warn.length;
   $("notice").textContent = warn.join("　·　");
   $("stamp").textContent =
@@ -195,7 +242,11 @@ function update() {
     ) +
     metric("電池電壓", "Vbatt", "V") +
     metric("外部溫度", "Tout", "°C") +
-    tile("已驗證封包", r.total || 0, "frames") +
+    tile(
+      data.session?.endsWith("legacy") ? "已讀文字行" : "已驗證封包",
+      r.total || 0,
+      "frames",
+    ) +
     tile(
       "缺口 / CRC",
       (r.stats?.gap || 0) + " / " + (r.stats?.crc || 0),
@@ -204,9 +255,9 @@ function update() {
     );
   $("fix").innerHTML = lines({
     定位品質: nofix ? "失鎖" : v.fix_quality,
-    "最後有效 UTC": v.utc
-      ? new Date(v.utc * 1000).toISOString().slice(11, 19)
-      : "—",
+    "最後有效 UTC":
+      v.utc_time ||
+      (v.utc ? new Date(v.utc * 1000).toISOString().slice(11, 19) : "—"),
     "衛星數 / HDOP": nofix ? "—" : v.satellites + " / " + num(v.hdop),
     定位接收時間: r.ts?.latitude
       ? sim
@@ -291,6 +342,18 @@ function update() {
       .join("") +
     tile("目前任務 · RX 積壓峰值", s.peak, "B") +
     tile("目前任務 · 模擬 TX", s.tx, "筆");
+  $("counts").innerHTML =
+    ((session ? data.config : cfg)?.counters || [])
+      .map(
+        (c, i) =>
+          "<span>" +
+          esc(c.name) +
+          " · " +
+          (r.types?.[c.kind] || 0) +
+          (session ? "" : ' <button data-id="' + i + '">移除</button>') +
+          "</span>",
+      )
+      .join("") || "尚未指定";
   $("packets").innerHTML = table(
     ["類型", "計數", "最近 payload · HEX"],
     Object.entries(r.types || {}).map(([k, n]) => [
@@ -301,14 +364,17 @@ function update() {
   );
   $("events").innerHTML = table(
     ["時間", "類別", "內容"],
-    (data.logs || []).map(([t, k, x]) => [clock(t), k, x]),
+    (data.logs || [])
+      .filter(([t]) => t > (cleared[data.session] || 0))
+      .map(([t, k, x]) => [clock(t), k, x]),
   );
   $("sessionName").textContent = data.session || "未選取任務";
   $("downloads").innerHTML = data.session
     ? Object.entries({
         raw: "RX 原始檔",
+        index: "接收索引",
         gps: "定位 CSV",
-        frames: "封包 CSV",
+        ...(data.session.endsWith("legacy") ? {} : { frames: "封包 CSV" }),
         data: "感測 CSV",
         error: "錯誤 CSV",
         tx: "發送 CSV",
@@ -316,7 +382,7 @@ function update() {
         .map(
           ([k, l]) =>
             '<a href="/' +
-            (k === "raw" ? "raw?" : "csv?kind=" + k + "&") +
+            (k === "raw" || k === "index" ? k + "?" : "csv?kind=" + k + "&") +
             "session=" +
             encodeURIComponent(data.session) +
             '">' +
@@ -333,9 +399,23 @@ function update() {
   $("pause").textContent = s.paused ? "繼續" : "暫停";
   $("scene").value = s.scene;
   $("speed").value = s.speed;
-  let keys = Object.keys(v);
-  if (keys.join() != Array.from($("channel").options, (o) => o.value).join()) {
-    options("channel", pairs(keys));
+  let keys = Object.keys(v).filter((k) => typeof v[k] === "number");
+  if (
+    $("channel").dataset.revision !== data.session + "-" + r.revision ||
+    keys.join() != Array.from($("channel").options, (o) => o.value).join()
+  ) {
+    $("channel").dataset.revision = data.session + "-" + r.revision;
+    options(
+      "channel",
+      Object.fromEntries(
+        keys.map((k) => [
+          k,
+          k.startsWith("custom.")
+            ? (session ? data.config : cfg).fields[+k.slice(7)]?.label || k
+            : k,
+        ]),
+      ),
+    );
     if (!init && keys.includes("altitude_msl_m"))
       $("channel").value = "altitude_msl_m";
   }
@@ -391,7 +471,7 @@ let dx = 0,
   drag;
 function levels() {
   let z = Object.entries(info.maps || {})
-    .filter(([k]) => k.startsWith($("region").value))
+    .filter(([k]) => k.replace(/_z[0-9]+[.]bmp$/i, "") === $("region").value)
     .map(([, a]) => a[2]);
   options("zoom", Object.fromEntries(z.map((n) => [n, "Z " + n])));
 }
@@ -410,7 +490,8 @@ function map() {
   let [ctx, w, h] = canvas("map"),
     f = Object.keys(info.maps || {}).find(
       (k) =>
-        k.startsWith($("region").value) && info.maps[k][2] == +$("zoom").value,
+        k.replace(/_z[0-9]+[.]bmp$/i, "") === $("region").value &&
+        info.maps[k][2] == +$("zoom").value,
     );
   if (!f) {
     $("outside").textContent = "缺少離線底圖";
@@ -501,12 +582,17 @@ function map() {
 }
 function draw() {
   if (page === "flight") map();
-  if ($("trend").hidden) return;
+  if ($("trend").hidden || frozen) return;
   let [ctx, w, h] = canvas("chart"),
     k = $("channel").value,
     a = rows
       .slice(-Number($("window").value))
-      .map((p) => (p.t - p.ts[k] <= 4.5 ? p.v[k] : null)),
+      .map((p) =>
+        p.t - p.ts[k] <= 4.5 &&
+        (!k.startsWith("custom.") || p.revision === r.revision)
+          ? p.v[k]
+          : null,
+      ),
     b = a.filter(Number.isFinite);
   $("range").textContent = "";
   if (!b.length) return;
@@ -542,7 +628,7 @@ const form = {
   unit: ["單位", "count"],
   version: ["版本", 1],
   kind: ["類型（十進位）", 16],
-  sensor: ["首位 ID", -1],
+  sensor: ["感測器 ID", -1],
   offset: ["位移", 5],
   format: ["型別", ["H", "h", "I", "i", "B", "b", "f"]],
   scale: ["倍率", 1],
@@ -557,50 +643,28 @@ function fields() {
       (f, i) =>
         '<div class="line">' +
         esc(f.group + " / " + f.label) +
-        '<button data-index="' +
+        '<span><button data-edit="' +
         i +
-        '">移除</button></div>',
+        '">編輯</button> <button data-index="' +
+        i +
+        '">移除</button></span></div>',
     )
     .join("");
 }
 function custom() {
   let out = "",
     last = null;
-  for (let f of (session ? data.config : cfg).fields) {
+  for (let [i, f] of (session ? data.config : cfg).fields.entries()) {
     if (last !== f.group) {
       last = f.group;
       out += "<h2>" + esc(last) + "</h2>";
     }
-    let hex = r.hex?.[f.kind],
-      value;
-    if (
-      hex &&
-      f.version === 1 &&
-      r.fresh?.[f.kind] != null &&
-      r.t - r.fresh[f.kind] <= 4.5
-    ) {
-      let bytes = new Uint8Array(
-        (hex.match(/../g) || []).map((x) => parseInt(x, 16)),
-      );
-      if (f.sensor === -1 || bytes[0] === f.sensor)
-        try {
-          value =
-            new DataView(bytes.buffer)[
-              "get" +
-                {
-                  B: "Uint8",
-                  b: "Int8",
-                  H: "Uint16",
-                  h: "Int16",
-                  I: "Uint32",
-                  i: "Int32",
-                  f: "Float32",
-                }[f.format]
-            ](f.offset, true) *
-              f.scale +
-            f.bias;
-        } catch {}
-    }
+    let key = "custom." + i,
+      value =
+        stale(key) ||
+        JSON.stringify(data.config?.fields[i]) !== JSON.stringify(f)
+          ? undefined
+          : v[key];
     out += tile(f.label, num(value, f.precision), f.unit).replace(
       'class="tile"',
       'class="tile" style="grid-column:span ' +
@@ -614,6 +678,35 @@ function custom() {
 }
 function setup() {
   for (let k of ["baud", "limit", "seconds"]) $(k).value = cfg[k];
+  $("calibration").innerHTML = [
+    "VepsG",
+    "Vbatt",
+    "Vsolar",
+    "TS",
+    "3V3",
+    "5V",
+    "3V3efuse",
+  ]
+    .map(
+      (k, i) =>
+        '<div class="row"><b>' +
+        k +
+        " · ADC " +
+        i +
+        "</b>" +
+        ["倍率", "偏移"]
+          .map(
+            (label, n) =>
+              "<label>" +
+              label +
+              '<input type="number" step="any" value="' +
+              esc(cfg.calibration[i]?.[n] ?? "") +
+              '"></label>',
+          )
+          .join("") +
+        "</div>",
+    )
+    .join("");
   $("points").innerHTML = cfg.points
     .map(
       (p) =>
@@ -659,9 +752,28 @@ $("field").onsubmit = (e) => {
   e.preventDefault();
   let f = Object.fromEntries(new FormData(e.target));
   for (let k in f) if (typeof form[k][1] === "number") f[k] = +f[k];
-  control({ config: { ...cfg, fields: [...cfg.fields, f] } });
+  const next = cfg.fields.slice();
+  next[edit < 0 ? next.length : edit] = f;
+  control({ config: { ...cfg, fields: next } }).then((ok) => {
+    if (ok) {
+      edit = -1;
+      $("field").reset();
+      $("field").querySelector("button").textContent = "新增欄位";
+    }
+  });
 };
 $("fieldList").onclick = (e) => {
+  if (e.target.dataset.edit != null) {
+    edit = +e.target.dataset.edit;
+    for (let [k, x] of Object.entries(cfg.fields[edit]))
+      if ($("field").elements[k]) $("field").elements[k].value = x;
+    $("field").querySelector("button").textContent = "更新欄位";
+    return;
+  }
+  if (edit >= 0) {
+    toast("請先完成編輯");
+    return;
+  }
   if (e.target.dataset.index != null)
     control({
       config: {
@@ -674,7 +786,14 @@ function save() {
   return control({
     config: {
       ...cfg,
-      port: $("ports").value,
+      calibration: Array.from($("calibration").children, (row) => {
+        const [scale, bias] = Array.from(
+          row.querySelectorAll("input"),
+          (x) => x.value,
+        );
+        return scale === "" ? null : [+scale, +bias];
+      }),
+      port: $("ports").value || cfg.port,
       baud: +$("baud").value,
       limit: +$("limit").value,
       seconds: +$("seconds").value,
@@ -689,6 +808,13 @@ $("connect").onclick = async () => {
   if (await save()) control({ mode: "serial" });
 };
 $("new").onclick = () => control({ mode: "sim" });
+$("recover").onclick = () =>
+  control({ recover: true }).then((ok) => {
+    if (ok) {
+      live();
+      refresh();
+    }
+  });
 $("stop").onclick = () => control({ mode: "idle" });
 $("scan").onclick = $("refresh").onclick = refresh;
 options("scene", {
@@ -786,6 +912,55 @@ $("zoom").onchange = () => {
 $("channel").onchange = $("window").onchange = draw;
 $("reference").onchange = map;
 window.onresize = draw;
+$("clearLog").onclick = () => {
+  cleared[data.session] = data.logs?.[0]?.[0] || 0;
+  update();
+};
+$("restoreLog").onclick = () => {
+  delete cleared[data.session];
+  update();
+};
+$("freeze").onclick = () => {
+  frozen = !frozen;
+  $("freeze").textContent = frozen ? "恢復圖表" : "暫停圖表";
+  draw();
+};
+$("counter").onsubmit = (e) => {
+  e.preventDefault();
+  let c = Object.fromEntries(new FormData(e.target));
+  c.kind = +c.kind;
+  control({ config: { ...cfg, counters: [...cfg.counters, c] } });
+};
+$("counts").onclick = (e) => {
+  if (e.target.dataset.id != null)
+    control({
+      config: {
+        ...cfg,
+        counters: cfg.counters.filter((_, i) => i !== +e.target.dataset.id),
+      },
+    });
+};
+$("import").onclick = async () => {
+  const f = $("sourceFile").files[0];
+  if (!f) return toast("請選擇檔案");
+  $("import").disabled = true;
+  try {
+    let res = await fetch("/" + $("source").value, {
+      method: "POST",
+      headers: { "Content-Type": "application/octet-stream" },
+      body: f,
+    });
+    let result = await res.json();
+    if (!res.ok) throw Error(result.error);
+    await refresh();
+    $("sessions").value = result.name;
+    $("load").click();
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    $("import").disabled = false;
+  }
+};
 show("flight");
 poll();
 let last = performance.now(),
@@ -794,15 +969,18 @@ setInterval(() => {
   let now = performance.now(),
     elapsed = now - last;
   last = now;
-  if (playing) {
-    carry +=
-      (elapsed * Number($("rate").value) * (session.endsWith("sim") ? 1 : 4)) /
-      1000;
-    if (!busy && carry >= 1) {
+  if (playing && r.id === end && session === data.session) {
+    carry += (elapsed * Number($("rate").value)) / 1000;
+    if (!busy) {
       if (end >= data.count) playing = false;
-      else end = Math.min(data.count, end + Math.floor(carry));
-      carry %= 1;
+      else
+        for (let delta of data.deltas || []) {
+          const step = session.endsWith("sim") ? 1 : delta;
+          if (carry < step) break;
+          carry -= step;
+          end++;
+        }
     }
-  } else carry = 0;
+  } else if (!playing) carry = 0;
   poll();
-}, 500);
+}, 250);

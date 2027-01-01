@@ -1,15 +1,28 @@
 """Exercise an isolated server using Chrome. Requires Playwright and local maps."""
 
-import tempfile, subprocess, sys
+import os
+import struct
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
-from playwright.sync_api import sync_playwright, expect
+
+from playwright.sync_api import expect, sync_playwright
 
 
 def check(browser, origin):
     page = browser.new_page(viewport={"width": 1380, "height": 940})
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.set_default_timeout(5000)
+    page.set_default_timeout(10000)
+    page.route(
+        "**/*",
+        lambda route: (
+            route.continue_()
+            if route.request.url.startswith(origin + "/")
+            else route.abort()
+        ),
+    )
     page.goto(origin)
     at = page.locator
     click = page.click
@@ -33,6 +46,9 @@ def check(browser, origin):
     page.mouse.up()
     assert page.evaluate("!tracking&&dx!==0")
     click("#follow")
+    click("#freeze")
+    page.wait_for_function("frozen")
+    click("#freeze")
     click("#navscience")
     expect(at("#light")).to_contain_text("頂面")
     click("#navpower")
@@ -41,7 +57,17 @@ def check(browser, origin):
     page.wait_for_function(
         "document.querySelector('#custom b')?.textContent.includes(v.TopR)"
     )
+    click("#fieldList [data-edit]")
+    page.fill('#field [name="label"]', "光感測試")
+    click("#field button")
+    expect(at("#custom")).to_contain_text("光感測試")
+    click("#navlink")
+    page.fill('#counter [name="kind"]', "32")
+    page.fill('#counter [name="name"]', "定位計數")
+    click("#counter button")
+    expect(at("#counts")).to_contain_text("定位計數")
     click("#navsettings")
+    page.locator("#calibration input").first.fill("0.01")
     page.fill("#limit", "600")
     click("#save")
     page.wait_for_function("cfg.limit===600")
@@ -68,13 +94,22 @@ def check(browser, origin):
     before = page.evaluate("r.id")
     click("#step")
     page.wait_for_function("r.id===" + str(before + 1))
+    page.select_option("#cmd", "28V_ON")
     click("#dry")
+    expect(at("#cmdState")).to_contain_text("28V 開")
+    page.select_option("#cmd", "PPS_START")
+    click("#dry")
+    expect(at("#cmdState")).to_contain_text("PPS 開")
     page.set_input_files(
         "#batch",
         {"name": "test.txt", "mimeType": "text/plain", "buffer": b"NOP\nSAFE\n"},
     )
     click("#dryBatch")
     click("#navlink")
+    expect(at("#events")).to_contain_text("SIM ONLY SAFE")
+    click("#clearLog")
+    expect(at("#events")).not_to_contain_text("SIM ONLY SAFE")
+    click("#restoreLog")
     expect(at("#events")).to_contain_text("SIM ONLY SAFE")
     click("#navarchive")
     click("#refresh")
@@ -96,6 +131,29 @@ def check(browser, origin):
     cnt = page.evaluate("s.count")
     page.wait_for_function("s.count>" + str(cnt) + '&&session!==""')
     click("#live")
+    from telemetry import Simulator
+    from test_parity import LEGACY
+
+    for mode, blob in [("legacy", LEGACY), ("binary", Simulator().tick())]:
+        click("#navarchive")
+        page.select_option("#source", mode)
+        page.set_input_files(
+            "#sourceFile",
+            {
+                "name": "input.raw",
+                "mimeType": "application/octet-stream",
+                "buffer": blob,
+            },
+        )
+        click("#import")
+        page.wait_for_function('data.session.endsWith("' + mode + '")&&v.fix===1')
+        if mode == "legacy":
+            expect(at("#outside")).to_contain_text("超出底圖")
+            expect(at("#fix")).to_contain_text("12:35:19")
+        else:
+            assert page.evaluate("v.TopR===14200")
+        click("#live")
+        page.wait_for_function('!session&&data.session.endsWith("sim")')
     page.set_viewport_size({"width": 390, "height": 844})
     for nav in ["flight", "settings", "link", "archive", "power", "science"]:
         click("#nav" + nav)
@@ -117,6 +175,41 @@ def check(browser, origin):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as root, sync_playwright() as pw:
+        if "--fixture" in sys.argv:
+            # Test georeferencing and local loading without redistributing workshop assets.
+            path = Path(root) / "maps"
+            path.mkdir()
+            size = 640 * 640 * 3
+            bmp = struct.pack(
+                "<2sIHHIIiiHHIIiiII",
+                b"BM",
+                54 + size,
+                0,
+                0,
+                54,
+                40,
+                640,
+                640,
+                1,
+                24,
+                0,
+                size,
+                0,
+                0,
+                0,
+                0,
+            ) + bytes(size)
+            lines = []
+            for region, a, b, zs in [
+                ("Tainan", 23.1062, 120.2925, [7, 8, 9, 11, 13, 15, 16]),
+                ("NCKU", 22.9999, 120.2189, [14, 16]),
+            ]:
+                for z in zs:
+                    name = f"{region}_z{z}.bmp"
+                    (path / name).write_bytes(bmp)
+                    lines.append(f"{a},{b},640,640,{z},{name},")
+            (path / "br_map.cfg").write_text("\n".join(lines))
+            os.environ["SATELLIGHT_MAP"] = str(path)
         proc = subprocess.Popen(
             [
                 sys.executable,

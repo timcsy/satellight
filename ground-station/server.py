@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import archive
 from station import Station, ports
 
 BASE = Path(__file__).resolve().parent
@@ -35,7 +36,24 @@ def maps():
 def export(db, kind):
     buf = io.StringIO()
     writer = csv.writer(buf)
-    if kind == "gps":
+    if (
+        kind == "gps"
+        and db.execute("select 1 from sqlite_master where name='legacy_gps'").fetchone()
+    ):
+        writer.writerow(
+            [
+                "reconstructed_unix",
+                "utc_time",
+                "latitude",
+                "longitude",
+                "altitude_msl_m",
+                "quality",
+                "satellites",
+                "hdop",
+            ]
+        )
+        writer.writerows(db.execute("select * from legacy_gps"))
+    elif kind == "gps":
         writer.writerow(
             [
                 "unix",
@@ -112,13 +130,27 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if (
-            self.path != "/control"
+            self.path not in ("/control", "/binary", "/legacy")
             or self.headers.get("Origin") != "http://" + self.server.host
-            or self.headers.get("Content-Type") != "application/json"
+            or self.headers.get("Content-Type")
+            != (
+                "application/json"
+                if self.path == "/control"
+                else "application/octet-stream"
+            )
         ):
             return self.send({}, code=403)
         try:
             n = int(self.headers["Content-Length"])
+            if self.path != "/control":
+                if not 0 < n <= 64 * 1024 * 1024:
+                    raise ValueError("請選擇 1 byte 至 64 MiB 檔案")
+                blob = self.rfile.read(n)
+                if len(blob) != n:
+                    raise ValueError("檔案未傳完")
+                return self.send(
+                    dict(name=archive.load(self.server.station, self.path[1:], blob))
+                )
             if not 0 < n <= 1000000:
                 raise ValueError()
             self.server.station.control(json.loads(self.rfile.read(n)))
@@ -155,6 +187,8 @@ class Handler(BaseHTTPRequestHandler):
         if name not in st.sessions():
             return self.send({}, code=404)
         folder = st.root / name
+        if path == "/index":
+            return self.send(folder / "index.csv", "text/csv", name=name + "-index.csv")
         if path == "/raw":
             return self.send(
                 folder / "rx.bin", "application/octet-stream", name=name + ".bin"
@@ -184,18 +218,39 @@ class Handler(BaseHTTPRequestHandler):
             for item in rows[:-1]:
                 for key in ("hex", "types", "seq", "fresh", "stats"):
                     item.pop(key, None)
+            upcoming = [
+                x[0]
+                for x in db.execute(
+                    "select t from samples where id>? order by id limit 256", (end,)
+                )
+            ]
+            deltas = [
+                max(0.001, b - a)
+                for a, b in zip(
+                    ([rows[-1]["wall"]] if rows else []) + upcoming, upcoming
+                )
+            ]
+            cfg = json.loads((folder / "config.json").read_text())
+            if rows and "revision" in rows[-1]:
+                cfg = json.loads(
+                    db.execute(
+                        "select config from settings where first_id=?",
+                        (rows[-1]["revision"],),
+                    ).fetchone()[0]
+                )
             logs = db.execute(
                 "select * from logs order by rowid desc limit 30"
             ).fetchall()
             self.send(
                 dict(
                     status=status,
+                    deltas=deltas,
                     rows=rows,
                     trail=trail,
                     count=count,
                     session=name,
                     logs=logs,
-                    config=json.loads((folder / "config.json").read_text()),
+                    config=cfg,
                 )
             )
         finally:

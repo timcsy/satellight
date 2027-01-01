@@ -8,7 +8,9 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
+from monitor import apply
 from receiver import Receiver
+from serial_buffer import BufferedPort
 from telemetry import NAMES, SCENES, Decoder, Simulator
 
 DEFAULT = dict(
@@ -18,6 +20,8 @@ DEFAULT = dict(
     seconds=180,
     points=[["成大", 22.9999, 120.2189, 15], ["台南", 23.1062, 120.2925, 18]],
     fields=[],
+    calibration=[None] * 7,
+    counters=[],
 )
 COMMANDS = [
     "NOP",
@@ -46,7 +50,27 @@ def check(cfg):
             -85 <= lat <= 85 and -180 <= lon <= 180 and -1000 < h < 100000
         ):
             raise ValueError("座標")
+    if len(cfg["calibration"]) != 7:
+        raise ValueError("ADC")
+    for cal in cfg["calibration"]:
+        if cal is not None and (
+            len(cal) != 2
+            or not all(isinstance(n, (float, int)) and abs(n) < 1e12 for n in cal)
+        ):
+            raise ValueError("校正")
+    for item in cfg["counters"]:
+        if (
+            not isinstance(item["name"], str)
+            or type(item["kind"]) != int
+            or not 0 <= item["kind"] <= 255
+        ):
+            raise ValueError("計數器")
     for f in cfg["fields"]:
+        if any(
+            type(f[key]) != int
+            for key in ("kind", "offset", "precision", "width", "space")
+        ):
+            raise ValueError("請輸入整數")
         if not (
             0 <= f["kind"] <= 255
             and 0 <= f["offset"] < 1024
@@ -62,7 +86,7 @@ def check(cfg):
         for key in ("scale", "bias"):
             if not isinstance(f[key], (float, int)):
                 raise ValueError(key)
-        if not (1 <= f.get("version", 1) <= 255 and -1 <= f.get("sensor", -1) <= 255):
+        if not (f.get("version", 1) == 1 and -1 <= f.get("sensor", -1) <= 255):
             raise ValueError("ID")
     json.dumps(cfg, allow_nan=False)
 
@@ -78,19 +102,23 @@ class Capture:
         self.index.write("unix,offset,length,segment\n")
 
     def write(self, data):
-        if not self.seg or self.now - self.start >= self.cfg["seconds"]:
-            if self.seg:
-                self.seg.close()
+        self.rotate(self.now)
+        if not self.seg:
             self.n += 1
             self.seg = (self.path / f"br-{self.n:06}.bin").open("xb")
             self.start = self.now
         self.index.write(f"{self.now},{self.raw.tell()},{len(data)},{self.n}\n")
-        self.raw.write(data)
-        self.seg.write(data)
+        if self.raw.write(data) != len(data) or self.seg.write(data) != len(data):
+            raise OSError("未完整寫入原始檔")
         if self.seg.tell() >= self.cfg["limit"]:
             self.seg.close()
             self.seg = None
         return len(data)
+
+    def rotate(self, now):
+        if self.seg and now - self.start >= self.cfg["seconds"]:
+            self.seg.close()
+            self.seg = None
 
     def flush(self):
         self.index.flush()
@@ -117,6 +145,7 @@ class Run:
         self.db = sqlite3.connect(path / "events.db", check_same_thread=False)
         self.db.executescript("""CREATE TABLE samples(id INTEGER PRIMARY KEY,t REAL,s TEXT);
         CREATE TABLE trail(id INTEGER PRIMARY KEY, lat REAL, lon REAL);
+        CREATE TABLE settings(first_id INTEGER PRIMARY KEY,config TEXT);
         CREATE TABLE logs(t REAL,kind TEXT,message TEXT);
         CREATE TABLE frames(t REAL,flight INTEGER,seq INTEGER,ms INTEGER,kind INTEGER,flags INTEGER,payload BLOB);""")
         self.num = 0
@@ -126,12 +155,27 @@ class Run:
         self.dirty = False
         self.tick = 0
         self.tx = 0
+        self.revision = 1
+        self.commands = {"28V": False, "PPS": False, "SAFE": False}
+        self.db.execute("pragma journal_mode=WAL")
+        self.db.execute("pragma synchronous=NORMAL")
+
+        self.save_revision()
+
+    def save_revision(self):
+        self.revision = self.num + 1
+        self.db.execute(
+            "insert or replace into settings values(?,?)",
+            (self.num + 1, json.dumps(self.cfg)),
+        )
+        self.db.commit()
 
     def log(self, kind, msg):
         if kind == "tx":
             self.tx += 1
         self.db.execute("insert into logs values(?,?,?)", (time.time(), kind, msg))
-        self.db.commit()
+        if self.mode not in ("legacy", "binary"):
+            self.db.commit()
 
     def ingest(self, data, now, eof=False, snapshot=True):
         self.cap.now = now
@@ -150,13 +194,21 @@ class Run:
                 "insert into frames values(?,?,?,?,?,?,?)",
                 (now, f.flight_id, f.sequence, f.uptime_ms, f.kind, f.flags, f.payload),
             )
+            before = d.last.get(f.flight_id)
             d.consume(f, stamp)
+            if before != d.last.get(f.flight_id):
+                apply(d, f, self.cfg, stamp)
         stats = dict(self.rx.counts + d.stats)
         for key, value in stats.items():
             if value != self.previous.get(key):
                 self.log("error", f"{key} +{value - self.previous.get(key, 0)}")
         self.previous = stats
-        if not snapshot or (eof and not frames and not self.dirty):
+        if not snapshot or (
+            eof
+            and not frames
+            and not self.dirty
+            and (not self.latest or self.latest["stats"] == stats)
+        ):
             return
         self.num += 1
         self.dirty = False
@@ -167,6 +219,7 @@ class Run:
             )
         self.latest = dict(
             id=self.num,
+            revision=self.revision,
             t=stamp,
             wall=now,
             fresh=d.fresh,
@@ -188,12 +241,14 @@ class Run:
             "insert into samples values(?,?,?)",
             (self.num, now, json.dumps(self.latest)),
         )
-        self.db.commit()
+        if self.mode not in ("legacy", "binary") or self.num % 500 == 0:
+            self.db.commit()
 
     def close(self):
         try:
             self.ingest(b"", time.time(), True)
         finally:
+            self.db.commit()
             self.db.close()
             self.cap.close()
 
@@ -208,10 +263,13 @@ class Station:
             if self.settings.exists()
             else DEFAULT.copy()
         )
+        self.cfg = {**DEFAULT, **self.cfg}
         self.lock = threading.RLock()
         self.stop = threading.Event()
         self.run = self.port = None
         self.mode = "idle"
+        self.disconnected = None
+        self.full = 0
         self.backlog = self.peak = 0
         self.scene = "normal"
         self.error = ""
@@ -223,7 +281,12 @@ class Station:
 
     def sessions(self):
         return sorted(
-            [x.parent.name for x in self.root.glob("*/events.db")], reverse=True
+            [
+                x.parent.name
+                for x in self.root.glob("*/events.db")
+                if not x.parent.name.startswith(".")
+            ],
+            reverse=True,
         )
 
     def start(self, mode):
@@ -233,11 +296,17 @@ class Station:
             raise ValueError("請選擇已列舉的串口")
         if self.port:
             self.port.close()
+            if isinstance(self.port, BufferedPort):
+                pending = self.port.read(self.port.capacity)
+                if pending:
+                    self.run.ingest(pending, time.time())
         self.port = None
         self.mode = "idle"
         old, self.run = self.run, None
         if old:
             old.close()
+        self.disconnected = None
+        self.full = 0
         self.backlog = self.peak = 0
         self.error = ""
         self.scene = "normal"
@@ -259,8 +328,22 @@ class Station:
                 tmp.replace(self.settings)
                 self.cfg = cfg
                 if self.run:
-                    self.run.cfg.update(fields=cfg["fields"], points=cfg["points"])
-                    (self.run.path / "config.json").write_text(json.dumps(self.run.cfg))
+                    r = self.run
+                    if cfg["fields"] != r.cfg["fields"]:
+                        for key in list(r.dec.values):
+                            if key.startswith("custom."):
+                                del r.dec.values[key]
+                                r.dec.times.pop(key, None)
+                    r.cfg.update(
+                        fields=cfg["fields"],
+                        points=cfg["points"],
+                        counters=cfg["counters"],
+                    )
+                    dst = r.path / "config.json"
+                    tmp = dst.with_suffix(".tmp")
+                    tmp.write_text(json.dumps(r.cfg))
+                    tmp.replace(dst)
+                    r.save_revision()
             if "mode" in q:
                 self.start(q["mode"])
             if "commands" in q:
@@ -268,6 +351,18 @@ class Station:
                     raise ValueError("只接受模擬指令")
                 for c in q["commands"]:
                     self.run.log("tx", "SIM ONLY " + c)
+                    if c.startswith("28V_"):
+                        self.run.commands["28V"] = c == "28V_ON"
+                    elif c.startswith("PPS_"):
+                        self.run.commands["PPS"] = c == "PPS_START"
+                    elif c == "SAFE":
+                        self.run.commands.update(
+                            {"SAFE": True, "PPS": False, "28V": False}
+                        )
+            if q.get("recover"):
+                if self.mode != "fault":
+                    raise ValueError("接收服務沒有停止")
+                self.start("serial")
             if "scene" in q:
                 if self.mode != "sim" or q["scene"] not in SCENES:
                     raise ValueError()
@@ -282,6 +377,8 @@ class Station:
 
     def cycle(self):
         now = time.time()
+        if self.run:
+            self.run.cap.rotate(now)
         if self.mode == "sim":
             if not self.step and (self.paused or now < self.next):
                 return
@@ -303,18 +400,29 @@ class Station:
             try:
                 if not self.port:
                     cfg = self.run.cfg
-                    self.port = serial.Serial(cfg["port"], cfg["baud"], timeout=0)
+                    self.port = BufferedPort(
+                        serial.Serial(cfg["port"], cfg["baud"], timeout=0)
+                    )
+                    self.port.reported = 0
                     self.error = ""
+                    self.disconnected = None
                     self.run.log("status", "connected")
                 if not self.port.is_open:
                     raise OSError("串口已關閉")
                 waiting = self.port.in_waiting
+                if isinstance(self.port, BufferedPort):
+                    if self.port.full > self.port.reported:
+                        self.full += self.port.full - self.port.reported
+                        self.port.reported = self.port.full
+                        self.run.log("error", "接收緩衝已滿，驅動程式可能丟失資料")
+                    self.peak = max(self.peak, self.port.peak)
                 if waiting >= self.run.cfg["baud"] / 20 > self.backlog:
                     self.run.log("error", f"串口積壓 {waiting} B")
                 self.backlog = waiting
                 self.peak = max(waiting, self.peak)
                 data = self.port.read(min(waiting or 1, 65536))
             except (OSError, serial.SerialException) as e:
+                self.disconnected = self.disconnected or now
                 self.error = str(e)
                 self.run.log("error", self.error)
                 if self.port:
@@ -339,6 +447,9 @@ class Station:
                     self.paused = True
                     if self.mode == "serial":
                         self.mode = "fault"
+                        if self.port:
+                            self.port.close()
+                            self.port = None
                     try:
                         self.run.log("error", str(e))
                     except Exception:
@@ -349,6 +460,10 @@ class Station:
             r = self.run
             return dict(
                 active=r.path.name if r else "",
+                disconnected=self.disconnected,
+                commands=r.commands if r else {},
+                last_rx=r.last_rx if r else None,
+                quality=r.previous if r else {},
                 count=r.num if r else 0,
                 mode=self.mode,
                 error=self.error,
@@ -358,6 +473,7 @@ class Station:
                 connected=bool(self.port),
                 backlog=self.backlog,
                 peak=self.peak,
+                full=self.full,
                 threshold=r.cfg["baud"] / 20 if r else 480,
                 cfg=self.cfg,
                 free=shutil.disk_usage(self.root).free,

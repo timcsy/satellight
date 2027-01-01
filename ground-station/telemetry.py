@@ -182,6 +182,7 @@ class Decoder:
         try:
             changes = self.parse(f)
         except (struct.error, ValueError, IndexError):
+            self.fresh[str(k)]=None
             self.stats["malformed"] += 1
             if k == 32:
                 self.values["fix"] = 0

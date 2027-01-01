@@ -78,3 +78,14 @@ CFile 虛擬表 E29F1C 的 2C、3C、44、54、58 分別對應 Open、GetLength�
 ## 驗證範圍
 
 參見[離線測試](README.md)。本機僅驗證比對工具，尚未驗證 Windows 檔案鎖定、實際傳輸、分檔與 UI。沒有修改官方檔案。
+
+## 教師版第二輪核對
+
+- 7C1B9B 開啟選檔對話框，7C1D60 檢查來源檔，
+  7C40EC 呼叫 write2RxBuf，支持重播注入接收緩衝的判斷。
+- 7CB83C 為 ResetContent，教師版只清畫面，保留日誌。
+- 7CB99D、7CBA1D、7CBA7D、7CBAFD 附近為取得控制項和 EnableWindow。
+  NOP、TIMESET、TLM FLUSH、SAFE 的處理函式未見傳送呼叫。
+  教師版以模擬狀態與指令紀錄涵蓋這些入口，不推測實際命令格式。
+- 7CDB24 有 Echo 字樣。尚無證據確認此頁在工作坊版本可用，
+  不據此推定設備回覆格式。可用教師版 HEX 與自訂欄位檢視原始資料。
