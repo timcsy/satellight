@@ -1,0 +1,51 @@
+name: Satellight application integration
+on:
+  workflow_dispatch:
+  push:
+    branches: [teacher/backup]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: satellight
+          persist-credentials: false
+      - id: pin
+        run: echo "sha=$(cat satellight/frontend/SateLink.rev)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: timcsy/SateLink
+          ref: ${{ steps.pin.outputs.sha }}
+          path: SateLink
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: arduino/setup-arduino-cli@v2
+      - run: rustup target add wasm32-unknown-unknown
+      - working-directory: satellight/frontend
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          tools/mission.sh
+          node tests/boundary.mjs
+          node tests/reference.mjs
+          node tests/mission.mjs
+          node tests/mission-browser.mjs
+          node tests/text-view.mjs
+          CHROME=1 node tests/classroom.mjs
+          CHROME=1 node tests/portable.mjs
+          node tests/duplex.mjs
+          (cd history/releases && sha256sum -c SHA256SUMS)
+          arduino-cli core update-index
+          arduino-cli core install arduino:avr
+          arduino-cli lib install SD@1.3.0
+          tools/boards.sh
+          export ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS=https://www.pjrc.com/teensy/package_teensy_index.json
+          arduino-cli core update-index
+          arduino-cli core install teensy:avr@1.62.0
+          arduino-cli lib install DallasTemperature@4.1.0
+          tools/teensy.sh

@@ -1,23 +1,115 @@
-# 前端儀表板 MVP
+# Satellight 任務模組 0.18
 
-目前是無框架、無外部相依的單頁 MVP，方便在硬體尚未到手時討論與操作模擬資料。直接以瀏覽器開啟 `index.html` 即可；模擬事件在本機產生，不需要後端或網路連線。
+課堂包先開根目錄 index.html。只使用任務站時，從 Satellight/index.html 開始。保留同層 maps.js。
+新版使用 Rust 原生或 Wasm 核心，網頁用 JavaScript 處理畫面、Web Serial、IndexedDB、ZIP 與通訊模擬。
+離線使用不需要安裝 Python、資料庫服務或開啟舊站。建置前不需下載任何地圖。
 
-## 已包含
+## COM 與離線使用
 
-- 群組分頁：總覽、GNSS 定位、光場 RGB、環境/電力、事件品質；重要鏈路狀態和任務摘要跨頁保留。
-- GNSS 定位：離線經緯度座標軌跡、座標、高度基準、HDOP、可用衛星數及資料新鮮度；Clear、溫度、高度與電壓趨勢圖。
-- 模擬情境：正常上升、感測器過期、GNSS 無定位、TCS 飽和、序號缺口/重複、飛行端資料中斷及儀表板資料流中斷。
-- 開發 Debug 側欄：目前情境、事件計數、序號異常、最新合成事件和操作記錄。
-- 可拖曳檢視的 CSS 3D 酬載示意圖，標出五顆 TCS34725 和沒有 RGB 感測器的太陽能板面。
-- 桌面及手機版排版。
+以桌面 Chrome 或 Edge 開啟單檔 Satellight.html。開發者可從儲存庫根目錄執行
+`frontend/tools/web.sh`，需相鄰的 SateLink、Node、Rust 和 wasm32-unknown-unknown。
+單檔與多檔版使用相同接收程式，不需要本機伺服器。部署網站請使用 HTTPS。
+單檔內的底圖來自建置時指定的 SATELLIGHT_MAP，未指定時不附圖。
 
-## 已知界線
+1. 關閉佔用 COM 埠的程式。在「接收／接收來源」確認接收板鮑率，課堂預設 9600、8N1。
+2. 保留「由瀏覽器選擇 COM 埠」，按「連線並錄製」，在系統選擇器確認裝置。取消會保留原任務。
+3. 已授權清單中的裝置編號只在目前頁面有效，和 Windows COM 編號無關。裝置移除後重新選擇。
+4. 預設只聽取資料。確認封包有增加，再用「檔案」保存原始 RX 與接收索引。搬移網站前也請先匯出。
+   本站解析任務二進位封包，任意純文字與通用 AutoMessage 請用課堂包的 SateLink.html。
 
-- 所有資料都是合成值，畫面持續標示為模擬；示意步進是介面播放節奏，不是硬體取樣率。
-- 軌跡是以經緯度繪製的離線座標圖，不含街道地圖底圖；天空分布圖尚未提供，因為目前資料沒有逐顆衛星的方位角、仰角及訊號品質。
-- MVP 的 4.5 秒資料過期門檻只用來示範 UI，之後應依各感測器正式頻率分別設定。
-- 3D 方塊只可拖曳調整視角，沒有連動 AHRS 姿態、正式座標系或 CAD 模型。
-- 前端未連接串口、E220、BalloonReceiver、後端或 Neon；事件目前也未執行 JSON Schema 驗證。
-- 未具備認證、資料保存或正式部署流程。接真實資料前須確定權限、地面站資料介面及核准的遙測格式。
+## 任務操作
 
-正式介面可在之後替換模擬資料來源；完整 3D 姿態/軌跡將另階段規劃。
+1. 「飛行」先看高度、電池、溫度與地圖。點「回看」展開時間軸，按「回到即時」返回。
+   地圖預設夜間配色，按「原色」可看原始底圖。桌機各頁右側切換定位、姿態、收訊，下方可選趨勢欄位。窄螢幕改用「趨勢」分頁。「科學」看五面光感和 IMU，RGB 長條採當前五面的共同最大值作為滿刻度，過期、飽和與無效的測點不繪製。電力小圖各自縮放，請用數值比較通道。「電力」也可設定自訂欄位。
+   點錄製狀態或「診斷」查封包與儲存空間。「接收」可切換串口、校正或選擇 12 個正常與故障情境。
+   模擬只用合成值，指令只記錄在模擬任務，不控制硬體。實體 ADC 需另填每通道倍率與偏移。
+2. 匯入範例 loss.bin 後，到「檔案」切換「拼接」，按「重新拼接」。對比即時值、重建時間軸與事件輪廓。
+   一格有資料不代表一秒內全部樣本都保留。下載原始 RX，重建 BIN 的序號為新編，
+   不含原始錯誤、控制訊息與事件標記。先存原始檔與索引，再展開「其他匯出格式與分析資料」保存衍生結果。
+
+## 記錄與相容性
+
+- Chrome 桌面離線測試。切換至回放可繼續接收。關閉網頁會停止接收，背景分頁可能遭節流。
+  任務存入瀏覽器 IndexedDB，非舊站 SQLite。瀏覽器清理、配額、來源變更或搬動 HTML
+  可能使紀錄無法讀取。實驗結束請下載 RX、索引與分段 ZIP，保留飛行端 SD。沒有實飛長錄保證。
+- 單檔匯入上限 64 MiB。沒有索引時，文字按 0.25 秒排列，二進位用開機時間重建快照。
+  舊文字接受 $Temp、$ADC、$GPGGA、$GNGGA。原任務資料夾可提供 rx.bin 或排序分段、
+  index.csv 和選用的 config.json 或 settings.json。核對位移、長度和總長，依接收時刻重播。
+  只採用有效校正，不移轉 events.db 的舊畫面、指令或設定歷史。離線重播與即時回報隔離。
+- 實體串口為 8N1，預設只讀。啟用回報只傳 E7 與 E9。斷線重試不能保證捕獲斷訊期間資料。
+  每次新任務重設回報狀態。UI 故障復原另開任務。瀏覽器檔案讀取、Chrome 硬體權限依環境而異。
+- 「下載文字回放包」在 1、2、5、10、30、60 秒間隔挑選各類最後一筆直接量測。批次取末筆。
+  未校正或未湊足七路的電壓不匯出。BR 分段、SerialPortRx、GPGGA 與 timeline.csv
+  有舊版逐檔對照。ZIP 以無壓縮方式產生，附新版說明和來源資訊，沒有舊 Python 虛擬串口工具。
+  原版 BalloonReceiver 的 Data From File 請選 SerialPortRx，勿選補零的 GPGGA 檔。
+- 地圖為本機工作坊提供的靜態 OpenStreetMap 圖檔，© OpenStreetMap contributors。
+  底圖外仍可查座標；方位、距離、近似仰角僅用於課堂。姿態為四元數驅動的 CSS 3D 示意。
+
+## 邊界和建置
+
+依賴單向由 satellight/frontend 指向同層儲存庫 SateLink/station。通用層提供文字訊息轉換、wire、Stream、Feedback、
+FEC、資料去重與重建、IndexedDB 交易。任務層規定欄位含義、校正、BR 檔名與 ZIP、
+教學情境與操作介面。Rust 任務 crate 使用鎖定版 serde_json。新任務可以直接引用
+satelink Rust crate 或 client.mjs 與 satelink.wasm，不需依賴本模組。
+
+將兩個專案平放，從 satellight/frontend 執行。SATELLIGHT_MAP 未設定時可不含地圖建置；有底圖才測九圖和 PNG。
+
+~~~sh
+rustup target add wasm32-unknown-unknown
+git -C ../../SateLink rev-parse HEAD
+cat SateLink.rev
+export SATELLIGHT_MAP="/path/to/Balloon_Receiver/Map"
+tools/mission.sh
+node tests/boundary.mjs
+node tests/classroom.mjs
+node tests/reference.mjs
+node tests/mission.mjs
+node tests/duplex.mjs
+node tests/mission-browser.mjs
+~~~
+
+瀏覽器驗收需要 Playwright 與 Chromium。dist/Satellight-Offline.zip 依建置參數包含本機底圖，
+請按授權範圍使用。原始碼與預設 CI 都不含工作坊地圖。Native 命令用法如下，br 回傳
+JSON 內的 raw、gps、parts 和 timeline；CLI 未指定校正時不產生電壓資料。
+
+~~~sh
+dist/satellight-mission frames tests/data/loss.bin > frames.json
+dist/satellight-mission history tests/data/loss.bin > history.json
+dist/satellight-mission rebuild tests/data/loss.bin > rebuilt.bin
+dist/satellight-mission br tests/data/loss.bin 5 18 > teaching.json
+~~~
+
+## 專案邊界與相容性
+
+依賴 [SateLink 0.18](https://github.com/timcsy/SateLink)，精確提交記在 [SateLink.rev](SateLink.rev)。
+兩個儲存庫並排放置。建置前核對提交與檔案，避免混用不同版本的 Rust、WASM、Arduino 和動畫。
+若本機尚未安裝，可在本目錄執行下列指令。請只對新複製的儲存庫執行 checkout。
+
+~~~sh
+git clone https://github.com/timcsy/SateLink.git ../../SateLink
+git -C ../../SateLink checkout --detach "$(cat SateLink.rev)"
+~~~
+
+只建置 Arduino 時執行 `tools/arduino.sh`。
+舊站的 Python 測試與飛行端基準程式使用同一份產生的 `dist/arduino/SateLink`，首次測試前也需執行此步驟。
+完整建置用 `tools/mission.sh`，會重建通用檢視器和課堂包。建置後在本目錄執行 `tools/teensy.sh` 驗證兩份 ZIP。
+使用 Teensy 1.62.0、USB Serial、內建 OneWire 與 DallasTemperature 4.1.0。
+`tools/boards.sh` 另驗證舊 AVR 平台，不能將其效能當作 Teensy 實測。
+
+通用範例由上游產生，任務端只套用 SECEP 標頭、事件判定與 profile 標頭檔。
+保留 SatellightText、UnitJ、UnitK。請勿直接修改 dist。升級時更新提交檔，核對 API、格式及新範例，再完整驗收。
+
+學生使用 dist/Satellight-Classroom.zip 內的 SateLink.zip，請勿同時安裝同名的通用庫。通用檢視器顯示事件代碼，任務站提供事件說明和地圖。歷史研究和舊版模擬在 history。
+
+[通用文件與教學](https://timcsy.github.io/SateLink/) 由 SateLink 維護。
+本機建置另產生 dist/workshop.html 供教師核對 23 題，兩個發放包均不含題庫。
+
+執行 node tests/boundary.mjs 檢查核心與套件邊界。教師分支 CI 自動讀取鎖定的提交。本機開發不需要遠端。
+
+## 顯示格式
+
+上方的「二進位」顯示完整解碼資料。「轉換文字」沿用 BalloonReceiver 的時間窗與溫度來源，
+將溫度、已校正七路電壓與有效定位轉成文字，再依文字更新儀表與地圖。
+畫面最多保留最近 1500 個有轉換紀錄的時間窗，當前窗隨新樣本更新。
+重播時畫面只看至游標，下載 TXT 或 ZIP 則包含整場任務，兩者共用 SerialPortRx 內容。
+切換不改串口、回報或原始 RX。輸入本來就是文字時不能還原原始二進位封包。
