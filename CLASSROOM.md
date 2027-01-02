@@ -57,3 +57,29 @@ Telemetry.println(latest);
 只合併同一毫秒開始的普通文字行，沿用第一行開始寫入時的時間。
 停機前呼叫 `Telemetry.flush();`。若遺失一個封包，裡面所有行都會遺失。
 即時回應與重要事件建議維持預設逐行送出。文字模式照常輸出。
+
+### 一個開關測試自訂格式
+
+在原有通訊埠初始化後綁定一次。只需修改 BINARY_MODE，地面站選擇對應的接收模式。
+以下是放入原程式各位置的片段，保留原本感測器的讀取與校正。
+
+```cpp
+#include <SateLink.h>
+#define BINARY_MODE 1
+
+// setup() 內，初始化電台後
+Telemetry.begin(RF_UART, BINARY_MODE);
+Telemetry.groupLines();  // 多行同一輪量測可選用，單行不需要
+
+// loop() 內，讀完感測器後
+Telemetry.print("Temperature: ");
+Telemetry.print(temperature, 2);
+Telemetry.println(" C");
+Telemetry.printf("AX:%.3f\tAY:%.3f\tAZ:%.3f\n", ax, ay, az);
+Telemetry.poll();  // 放在 delay 前
+```
+
+停送前呼叫 Telemetry.flush()。短訊息、首次出現或不合算的格式可能直接傳原文。
+重複的數值格式可自動切換到 Schema，地面站按原本的精度、空白與行尾還原。
+請使用同包的新版地面站。接舊版時在 include 前加 `#define SATELINK_INFER_LINES 0`。
+沒有收到格式時請保留原始 RX 等待重播，缺包不可補零。

@@ -50,6 +50,12 @@ try {
     if(file.includes("UnitE_01")) assert.equal(values.ADC0,530);
     if(file.includes("UnitD_02")) assert.equal(values.Tin,26.31);
     if(file==="extra"){
+      let learned=false,batched=false;
+      for(let off=0;off<binary.length;off+=21+binary.readUInt16LE(off+17)){
+        if(binary[off+3]===244 && binary[off+27]===2) learned=true;
+        if(binary[off+3]===246) batched=true;
+      }
+      assert(learned && batched);
       assert.equal(values.ADC0,530);assert.equal(values.ADC1,531);
       assert.equal(values.Vbatt,7.12);assert.equal(values.longitude,120.21);assert.equal(trail,2);
       assert.match(feed,/未知/);assert.equal(stats.unknown||0,0);

@@ -14,6 +14,13 @@ int main(int argc,char**) {
   Telemetry.println("$ADC,5.31,7.12,1.23,3.14,3.3,5.0,3.3");
   tick+=1000;Telemetry.poll();
   Telemetry.println("$Label,未知,002,,NA");
+  for(int i=0;i<20;i++) {
+    tick+=50;
+    Telemetry.print("Readout = ");
+    Telemetry.print(100000+i);
+    Telemetry.printf(" V\t%03d\n",i);
+    assert(Telemetry.poll());
+  }
   assert(Telemetry.flush() && !Telemetry.errors());
   fwrite(Serial.tx.data(),1,Serial.tx.size(),stdout);
 }
