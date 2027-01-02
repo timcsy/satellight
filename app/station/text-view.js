@@ -81,7 +81,7 @@ function presentTelemetry() {
   $("textView").setAttribute("aria-pressed", String(!!(active || legacy)));
   $("textView").textContent = legacy ? "原始文字" : "轉換文字";
   $("textOptions").hidden = !active;
-  if ($("currentWindow").hidden && active) selectPane("lines");
+  if ($("currentWindow").hidden && active && !cache.get(data.session)?.messages) selectPane("lines");
   $("currentWindow").hidden = !active;
   $("attTab").hidden = !!(active || legacy);
   if ($("attTab").hidden && $("workspace").dataset.pane === "att") selectPane("gps");
@@ -95,6 +95,13 @@ function presentTelemetry() {
   }
   const rec = cache.get(data.session);
   if (!rec) return;
+  if (rec.messages && !(rec.firstFixed <= r.total)) {
+    renderMessages();
+    $("textNotice").textContent="原文依序還原，保留原始精度與換行。取樣間隔僅適用於固定量測封包。";
+    $("textLog").disabled=$("textZip").disabled=!rec.messages.length;
+    $("currentWindow").hidden=true;
+    return;
+  }
   const p = convertToText(rec, r.total || 0);
   renderMessages();
   const step = textStep() * 1000;
@@ -235,6 +242,7 @@ function renderMessages() {
   for (const mode of ["system", "raw", "packet"])
     $(mode + "Messages").setAttribute("aria-pressed", String(mode === messageMode));
   $("textPanel").dataset.mode = messageMode;
+  $("courseLog").hidden=messageMode!=="raw" || legacy || rec.mode==="sim";
   if (messageHeld || (page !== "messages" && $("workspace").dataset.pane !== "lines")) return;
   const cut = cuts.get(messageMode);
   const start = Math.max(cut ?? 0, stop - 200);
@@ -256,13 +264,32 @@ function renderMessages() {
     label = rec.config.brLive ? "COM 原文" : "匯入原文";
     lines = (rec.originalLines || []).slice(start, stop);
   } else if (messageMode === "raw") {
-    const p = convertToText(rec, stop);
-    label = "二進位轉換文字 · 每 " + textStep() + " 秒";
-    lines = p.buckets.slice(-200).flatMap(bucket =>
-      bucket.lines.map((line, i) =>
-        line && bucket.received[i] > (cut ?? 0) ? line.trimEnd() : null
-      ).filter(Boolean)
-    ).slice(-200);
+    const unitJ=rec.unitJ && !rec.otherFixed && !textMode;
+    const p = unitJ || (rec.messages && !(rec.firstFixed<=stop)) ? {buckets:[]} : convertToText(rec, stop);
+    label = rec.messages ? "還原原文" : "二進位轉換文字 · 每 " + textStep() + " 秒";
+    const items=[];
+    if(unitJ) {
+      label="課堂格式重建 · SECEP";
+      for(let i=rec.unitJ.length-1;i>=0 && items.length<200;i--) {
+        const item=rec.unitJ[i];
+        if(item[0]<=(cut??0)) break;
+        if(item[0]<=stop) items.push(item);
+      }
+    }
+    for (const bucket of p.buckets.slice(-200))
+      bucket.lines.forEach((line,i)=>{
+        if(line && bucket.received[i]>(cut??0)) items.push([bucket.received[i],line.trimEnd()]);
+      });
+    if (rec.messages) {
+      for (let i=rec.messages.length-1,count=0;i>=0 && count<200;i--) {
+        const [at,line]=rec.messages[i];
+        if(at>stop) continue;
+        if(at<=(cut??0)) break;
+        items.push([at,line.replace(/\r?\n$/,""),i]);count++;
+      }
+      if(r.stats?.waiting) label+=" · 等待格式 "+r.stats.waiting;
+    }
+    lines=items.sort((a,b)=>a[0]-b[0] || (a[2]??0)-(b[2]??0)).slice(-200).map(x=>x[1]);
     if (p.error) label = p.error;
   } else {
     label = "CRC 通過 · Payload HEX";
@@ -291,3 +318,20 @@ $("clearMessages").onclick = () => {
 };
 $("restoreMessages").onclick = () => { cuts.delete(messageMode); chooseMessages(messageMode); };
 $("openMessages").onclick = () => { show("messages"); chooseMessages(isLegacy() || textMode ? "raw" : "packet"); };
+
+
+// Separate full-resolution transcript from the interval-based compatibility export.
+function courseTranscript(rec) {
+  const settings={...balloonSettings(rec,0,18),sequence_prefix:"SECEP"};
+  const report=call(8,join(enc.encode(JSON.stringify(settings)+"\n"),rec.raw()));
+  if(report.error) throw Error(report.error);
+  return report;
+}
+$("courseLog").onclick=()=>{
+  try {
+    const rec=cache.get(data.session), report=courseTranscript(rec);
+    const bytes=report.octets.length ? Uint8Array.from(report.octets):enc.encode(report.raw);
+    sendFile(rec.name+"-course.log",bytes);
+    toast("課堂原文 · 等待格式 "+report.pending+" · 無效 "+report.invalid+" · 跳過 "+report.skipped+" · 請另存 RX");
+  } catch(e) {toast(e.message);}
+};

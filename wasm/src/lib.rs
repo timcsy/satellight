@@ -25,8 +25,22 @@ fn frame(f: &Frame) -> Value {
     }
     json!([f.id, f.seq, f.ms, f.k, f.q, hex(&f.p), sample])
 }
+type Sources=std::collections::BTreeMap<u32,satelink::transcript::Decoder>;
+fn records(frames:&[Frame],sources:&mut Sources)->Vec<Value>{
+    frames.iter().map(|f|{
+        let mut row=frame(f);
+        if matches!(f.k,112|240..=254) {
+            let decoder=sources.entry(f.id).or_default();
+            let out=decoder.push(f);
+            let bad=out.is_err();
+            row.as_array_mut().unwrap().push(json!([out.unwrap_or_default(),decoder.waiting(),bad]));
+        }
+        row
+    }).collect()
+}
 #[derive(Default)]
 pub struct Mission {
+    sources: Sources,
     stream: Stream,
     feedback: Feedback,
 }
@@ -37,14 +51,14 @@ impl Mission {
                 let frames = if op == 0 {
                     let mut reader = Stream::default();
                     let frames = reader.feed(data, true);
-                    return serde_json::to_vec(&json!({"frames":frames.iter().map(frame).collect::<Vec<_>>(),"errors":reader.errors})).unwrap();
+                    return serde_json::to_vec(&json!({"frames":records(&frames,&mut Sources::new()),"errors":reader.errors})).unwrap();
                 } else {
                     self.stream.feed(data, op == 2)
                 };
                 for f in &frames {
                     self.feedback.observe(f)
                 }
-                json!({"frames":frames.iter().map(frame).collect::<Vec<_>>(),"errors":self.stream.errors})
+                json!({"frames":records(&frames,&mut self.sources),"errors":self.stream.errors})
             }
             3 => {
                 let bytes = self.feedback.report(t as u64);

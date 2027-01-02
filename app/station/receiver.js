@@ -20,6 +20,7 @@ const types = {
   48: "IMU",
   49: "ATTITUDE",
   64: "POWER",
+  112: "TEXT",
   126: "HEALTH",
   226: "E2",
   227: "E3",
@@ -35,6 +36,7 @@ const types = {
   237: "SLIDING",
   238: "LAYERED",
   239: "EVENT",
+  ...Object.fromEntries(Array.from({length:15}, (_,i)=>[240+i,"Auto Schema"])),
 };
 let config = structuredClone(defaults);
 try {
@@ -274,6 +276,40 @@ function observed(r, t, f) {
   r.total = (r.total || 0) + 1;
   r.types[k] = (r.types[k] || 0) + 1;
   r.hex[k] = h;
+  // Schema announcements, samples and byte records have independent counters.
+  if ([32,35,64,226,227,228].includes(k)) r.firstFixed ??= r.total;
+  if (f[7]) {
+    const [records,waiting,bad]=f[7];
+    r.stats.waiting=waiting;
+    if (k===112) {
+      const stream="text-"+id, prev=r.seq.get(stream);
+      const step=(n-prev)>>>0;
+      if (prev==null || (step && step<0x80000000)) {
+        if(prev!=null && step>1) {
+          r.stats.gap=(r.stats.gap||0)+step-1;
+          log(r,"原文封包缺口",String(step-1),1);
+        }
+        r.seq.set(stream,n);
+      }
+    }
+    if (bad) {
+      r.stats.malformed=(r.stats.malformed||0)+1;
+      log(r,"訊息中斷","格式或分段不完整",1);
+    }
+    for (const bytes of records) {
+      const line=dec.decode(Uint8Array.from(bytes));
+      (r.messages ||= []).push([r.total,line]);
+      // Never interpret a standalone write fragment as a complete measurement.
+      if (line.endsWith("\n")) {
+        const context=(r.course ||= new Map());
+        if(!context.has(id)) context.set(id,{});
+        const values=courseValues(line.replace(/\r?\n$/,""),context.get(id));
+        if (values) measure(r,t,values);
+      }
+    }
+    if(!r.messages) r.messages=[];
+    return;
+  }
   if (r.seq.has(id)) {
     const step = (n - r.seq.get(id)) >>> 0;
     if (!step || step >= 2 ** 31) {
@@ -284,10 +320,16 @@ function observed(r, t, f) {
     r.stats.gap = (r.stats.gap || 0) + step - 1;
   }
   r.seq.set(id, n);
+  if(k===35 && r.mode!=="sim" && h.length===6 && h.startsWith("12") && (q===1||q===4)) {
+    const b=unhex(h);
+    const c=new DataView(b.buffer,b.byteOffset,b.byteLength).getInt16(1,true)/100;
+    (r.unitJ ||= []).push([r.total,"SECEP,"+n+",TEMP,"+(q===4?"NA":c.toFixed(2))]);
+  } else if([32,35,64,226,227,228].includes(k)) r.otherFixed=true;
   monitor(r, t, k, h, q);
   if (!types[k]) r.stats.unknown = (r.stats.unknown || 0) + 1;
   if ((q & 7) !== 1) {
     r.stats.invalid = (r.stats.invalid || 0) + 1;
+    if(k===35 && h.length===6 && q===4) measure(r,t,{[["Tin","Tout","Tsink"][parseInt(h.slice(0,2),16)-18] || "Temp"]:null});
     if (k === 32 || (k === 228 && h.startsWith("01")))
       measure(r, t, { fix: 0 });
     return;

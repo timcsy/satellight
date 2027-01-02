@@ -79,7 +79,7 @@ pub fn tick(t: u32, mode: &[u8]) -> Vec<u8> {
     ]));
     add(49, &att);
     add(126, &[0]);
-    add(if mode == b"unknown" { 250 } else { 126 }, &[1]);
+    add(if mode == b"unknown" { 127 } else { 126 }, &[1]);
     let mut reader = Stream::default();
     let frames = reader.feed(&out, true);
     let mut bytes = vec![];

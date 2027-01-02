@@ -707,3 +707,12 @@ SerialPortRx 完整而 BR 缺末批。新版這次重開可還原全部。停止
 windows-replay 五組既有證據通過。390px 初測發現飛行頁網格規則會壓縮短清單，限定規則後
 重驗 390、768、1366px。測試涵蓋暫停、儲存失敗、CRC、斷線重連、倒帶與原始位元組不變。
 已加入前端 CI。本次沒有重跑 Windows EXE 或連接實體 E220。
+
+### Telemetry 課程原文回放（本機模擬）
+
+教師版接收 Auto Schema 及原文封包。GNSS、電壓、溫度與慣性感測的欄位意義留在任務站。保留學生組字、換行與判斷有效性的練習。未知內容可查原文，不猜測座標。原始 RX、還原文字、儀表衍生值分開。還原邊界是已輸出的字節，無法找回列印前精度、缺包、未送出的採樣時間或品質資訊。飛行原始量測、校正與時間仍須獨立記錄。
+
+用 python3 tests/course/replay.py 讀本機教學程式，再用 node tests/course/check.mjs 驗證整檔與每次 13 bytes 串流。25 份中 21 份有輸出，4 份靜默，另測混合訊息。使用模擬硬體，只在暫存副本補 Unit J GNSS 和 PingPong 發送邏輯。其他 starter 僅涵蓋目前可走的路徑。文字與二進位還原逐位元組相同。文字總計 6430 B，二進位 11750 B，短訊息封包成本高。Unit J GGA 402 → 342 B。公開 CI 只跑合成案例，未上傳講義。主機效能與損毀、漏包、回繞測試見 SateLink knowledge/transcript.md。
+
+測試發現模擬器未知封包 250 與新版合法類型衝突，239 也已用於事件，改用 127。既有 Windows 五組資料僅本機檔案重播，未連實體 COM。
+改為 127 後 mission-browser 重測通過，含未知封包、三種 Message、Web Serial 模擬、IndexedDB 與匯出。boundary、reference、mission、text-view、balloon、portable、classroom（含 FOR）、messages、duplex 與公開合成案例皆通過。

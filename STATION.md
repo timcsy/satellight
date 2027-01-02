@@ -15,7 +15,7 @@
 2. 保留「由瀏覽器選擇 COM 埠」，按「連線並錄製」，在系統選擇器確認裝置。取消會保留原任務。
 3. 已授權清單中的裝置編號只在目前頁面有效，和 Windows COM 編號無關。裝置移除後重新選擇。
 4. 預設只聽取資料。確認封包有增加，再用「檔案」保存原始 RX 與接收索引。搬移網站前也請先匯出。
-   本站可選任務二進位或 BalloonReceiver 原生文字。通用 AutoMessage 二進位請用課堂包的 SateLink.html。
+   本站支援 SateLink 二進位（含 AutoMessage）與 BalloonReceiver 原生文字。Message → 接收原文可查看還原內容，二進位可下載課堂原文。仍須另存 RX，遺失的封包無法從匯出檔復原。
 
 ## 直接使用 Unit J 與 BalloonReceiver
 

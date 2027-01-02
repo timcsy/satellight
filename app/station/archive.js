@@ -82,10 +82,11 @@ function balloonFiles(rec, interval, temp) {
     .replace("T", "_")
     .replace(/[:-]/g, "");
   const rx = "Log/SerialPortRx" + stamp + "00.log";
-  const files = { [rx]: d.raw, "timeline.csv": d.timeline };
+  const bytes = d.octets?.length ? Uint8Array.from(d.octets) : null;
+  const files = { [rx]: bytes ?? d.raw, "timeline.csv": d.timeline };
   d.parts.forEach(
     (part, i) =>
-      (files["Log/BR_" + stamp + String(i).padStart(3, "0") + ".log"] = part),
+      (files["Log/BR_" + stamp + String(i).padStart(3, "0") + ".log"] = bytes ? bytes.slice(d.part_ends[i-1] || 0,d.part_ends[i]) : part),
   );
   if (d.gps) files["Log/GPGGA_" + stamp + ".log"] = d.gps;
   files["manifest.json"] = JSON.stringify(
@@ -106,7 +107,7 @@ function balloonFiles(rec, interval, temp) {
       skipped: d.skipped,
       errors: d.errors,
       segments: d.parts.length,
-      encoding: "ASCII CRLF",
+      encoding: bytes ? "raw bytes" : d.custom ? "UTF-8, original line endings" : "ASCII CRLF",
       verified_with_windows_exe: false,
     },
     null,

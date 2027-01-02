@@ -113,6 +113,50 @@ function brNumber(token) {
     ? +s
     : null;
 }
+// Only explicitly defined course layouts supply dashboard units. Arbitrary
+// user labels remain visible without guessing coordinates or calibration.
+function courseValues(line,context={}) {
+  if(line==="UTC,LAT,LON,ALT,FIX" || line==="INTERNAL_C,EXTERNAL_C,DELTA_C") {
+    context.csv=line;
+    return;
+  }
+  const f=line.split(","), tag=f[0];
+  if (/^\$G[PN](GGA|RMC)$/.test(tag)) {
+    try {
+      const value=gpsLine(line);
+      if(value && !Object.values(value).some(x=>typeof x==="number" && !Number.isFinite(x))) return value;
+    } catch {}
+    return {fix:0};
+  }
+  if (tag==="$Temp" || (tag==="SECEP" && f[2]==="TEMP"))
+    return {Tin:brNumber(f[tag==="$Temp"?1:3])};
+  if (tag==="SECEP") return {sequence:brNumber(f[1])};
+  if (tag==="$ADC") return Object.fromEntries(powerNames.map((key,i)=>[key,brNumber(f[i+1])]));
+  // Explicit decimal-degree layout with an independent fix field.
+  if(context.csv==="INTERNAL_C,EXTERNAL_C,DELTA_C" && f.length===3 &&
+     f.every(x=>x==="" || x==="NA" || brNumber(x)!=null))
+    return {Tin:brNumber(f[0]),Tout:brNumber(f[1]),deltaC:brNumber(f[2])};
+  if ((tag==="$GPS" || (context.csv==="UTC,LAT,LON,ALT,FIX" &&
+       /^(?:\d{2}:?\d{2}:?\d{2}|N\/A|NA)?$/.test(tag))) && f.length===5) {
+    const [lat,lon,h,fix]=f.slice(1).map(brNumber);
+    return Number.isFinite(lat)&&Math.abs(lat)<=90&&Number.isFinite(lon)&&Math.abs(lon)<=180&&
+      Number.isInteger(fix)&&fix>=1&&fix<=8 ?
+      {latitude:lat,longitude:lon,altitude_msl_m:h,fix:1,fix_quality:fix}:{fix:0};
+  }
+  const plot=/^([AGM])X:(\S+)\t\1Y:(\S+)\t\1Z:(\S+)$/.exec(line);
+  if(plot) return Object.fromEntries([..."xyz"].map((axis,i)=>[plot[1].toLowerCase()+axis,brNumber(plot[i+2])]));
+  const imu=/^(Accel\(g\)|Gyro\(dps\)|Mag\(uT\)) X=(\S+) Y=(\S+) Z=(\S+)$/.exec(line);
+  if(imu) {
+    const k={"Accel(g)":"a","Gyro(dps)":"g","Mag(uT)":"m"}[imu[1]];
+    return Object.fromEntries([..."xyz"].map((axis,i)=>[k+axis,brNumber(imu[i+2])]));
+  }
+  const adc=/^CH(\d+) raw= *(\d+) Vadc=(\S+)V Vin=([^ V]+)/.exec(line);
+  if(adc) return {["ADC"+adc[1]]:brNumber(adc[2]),["Vin"+adc[1]]:brNumber(adc[4])};
+  const pair=/^CH0 raw= *(\d+) \| CH1 raw= *(\d+)$/.exec(line);
+  if(pair) return {ADC0:+pair[1],ADC1:+pair[2]};
+  const temp=/^Temperature: (\S+) C$/.exec(line);
+  if(temp) return {Tin:brNumber(temp[1])};
+}
 function brLine(rec, line, time) {
   const t = rec.config.brLive
     ? time
@@ -158,6 +202,7 @@ function brLine(rec, line, time) {
     kind = 64;
     powerNames.forEach((key, i) => (values[key] = brNumber(tokens[i + 1])));
   }
+  if (!gps) Object.assign(values,courseValues(line,rec));
   if (tag === "SECEP") values.sequence = brNumber(tokens[1]);
   if (
     kind === 35 &&

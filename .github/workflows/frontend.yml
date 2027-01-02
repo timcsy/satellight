@@ -37,6 +37,7 @@ jobs:
           node tests/mission-browser.mjs
           node tests/text-view.mjs
           node tests/messages.mjs
+          node tests/course/check.mjs --public
           node tests/balloon.mjs
           CHROME=1 node tests/classroom.mjs
           CHROME=1 node tests/portable.mjs
