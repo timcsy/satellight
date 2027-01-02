@@ -244,13 +244,24 @@ try {
     name: "input.log",
     mimeType: "text/plain",
     buffer: Buffer.from(
-      "$Temp,21.50\r\n$ADC,1,2,3,4,5,6,7\r\n$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47\r\n",
+      "$Temp,21.50\r\n$ADC,1,2,3,4,5,6,7\r\n$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47\r\n$Team,1\r\n$Team,<b>2</b>\r\n",
     ),
   });
   await click("import");
   await wait('session.endsWith("legacy")');
   await p.evaluate("end=data.count;poll()");
   await wait("v.Tin===21.5&&v.Vbatt===2&&v.fix===1");
+  await click("navlink");
+  await panel("封包");
+  assert.deepEqual(await p.locator("#packets tbody tr").last().locator("td").allTextContents(),
+    ["$Team", "2", "$Team,<b>2</b>"]);
+  await click("openMessages");
+  await wait('$("messageFeed").textContent.includes("$Team,<b>2</b>")');
+  assert.equal(await p.locator("#messageFeed b, #packets b").count(), 0);
+  await p.evaluate("end=1;poll()");
+  await wait('r.id===1 && $("messageFeed").textContent==="$Temp,21.50"');
+  assert.doesNotMatch(await p.textContent("#packets"), /Team/);
+  console.log("Original messages, custom counters and rewind OK");
   await p.setViewportSize({ width: 390, height: 844 });
   for (const id of [
     "flight",

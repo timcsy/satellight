@@ -49,10 +49,11 @@ function convertToText(rec, stop) {
     for (const [ms, slot, line] of result[1]) {
       let bucket = p.buckets.at(-1);
       if (bucket?.ms !== ms) {
-        bucket = { ms, lines: [null, null, null] };
+        bucket = { ms, lines: [null, null, null], received: [] };
         p.buckets.push(bucket);
       }
       bucket.lines[slot] = line;
+      bucket.received[slot] = next;
       bucket.values = null;
     }
     p.cursor = next;
@@ -80,20 +81,22 @@ function presentTelemetry() {
   $("textView").setAttribute("aria-pressed", String(!!(active || legacy)));
   $("textView").textContent = legacy ? "原始文字" : "轉換文字";
   $("textOptions").hidden = !active;
-  if ($("linesTab").hidden === !!active) selectPane(active ? "lines" : "gps");
-  $("linesTab").hidden = !active;
+  if ($("currentWindow").hidden && active) selectPane("lines");
+  $("currentWindow").hidden = !active;
   $("attTab").hidden = !!(active || legacy);
   if ($("attTab").hidden && $("workspace").dataset.pane === "att") selectPane("gps");
-  $("textPanel").hidden = !active;
+
   $("attPanel").hidden = !!(active || legacy);
   $("textNotice").hidden = !active;
   if (!active) {
     projection = undefined;
+    renderMessages();
     return;
   }
   const rec = cache.get(data.session);
   if (!rec) return;
   const p = convertToText(rec, r.total || 0);
+  renderMessages();
   const step = textStep() * 1000;
   const ms = p.clock[3];
   const latest = Math.floor(ms / step) * step;
@@ -184,3 +187,73 @@ $("textLog").onclick = () => {
     toast(error.message);
   }
 };
+
+// The cursor is the replay row's frame count, never the live recording's end.
+let messageKey, messageCut = 0, messageHeld = false, messageStop = 0;
+function holdMessages(flag) {
+  messageHeld = flag;
+  $("holdMessages").textContent = flag ? "繼續" : "暫停";
+}
+// Count literal CSV headers separately from semantic decoder categories.
+// Rebuild on rewind so a later line cannot leak into an earlier replay.
+let headerView;
+function originalHeaders(rec, stop) {
+  if (headerView?.rec !== rec || stop < headerView.cursor)
+    headerView = { rec, cursor: 0, counts: new Map() };
+  const view = headerView;
+  while (view.cursor < stop) {
+    const line = rec.originalLines[view.cursor++];
+    const tag = line.split(",", 1)[0];
+    const row = view.counts.get(tag) || [tag, 0, ""];
+    row[1]++;
+    row[2] = line;
+    view.counts.set(tag, row);
+  }
+  return table(["原文標頭", "計數", "最近原文"], [...view.counts.values()]);
+}
+function renderMessages() {
+  const rec = cache.get(data.session);
+  if (!isLegacy()) headerView = undefined;
+  if (!rec) return;
+  const stop = r.total || 0;
+  const legacy = isLegacy(), converted = !legacy && textMode;
+  const key = JSON.stringify([data.session, converted, converted && projection?.key]);
+  if (key !== messageKey || stop < messageStop) {
+    messageKey = key;
+    messageCut = 0;
+    holdMessages(false);
+  }
+  messageStop = stop;
+  if (messageHeld || $("workspace").dataset.pane !== "lines") return;
+  const start = Math.max(messageCut, stop - 200);
+  let lines, label;
+  if (legacy) {
+    label = "匯入原文";
+    lines = (rec.originalLines || []).slice(start, stop);
+  } else if (converted) {
+    label = "轉換文字 · 每 " + textStep() + " 秒";
+    lines = projection.buckets.slice(-200).flatMap(bucket =>
+      bucket.lines.map((line, i) =>
+        line && bucket.received[i] > messageCut ? line.trimEnd() : null
+      ).filter(Boolean)
+    ).slice(-200);
+  } else {
+    label = "已驗證封包 · Payload HEX";
+    lines = rec.frames.slice(start, stop).map(([id, seq, ms, kind, quality, hex]) =>
+      ms + " ms  ID " + id + "  #" + seq + "  " +
+      (s.types[kind] || "未知") + "  0x" + kind.toString(16).padStart(2,"0") +
+      "  Q " + quality + "\n" + hex
+    );
+  }
+  $("messageSource").textContent = label + " · 最近 " + lines.length + " 筆";
+  const feed = $("messageFeed");
+  const content = lines.join("\n") || (converted && projection.error) || "等待訊息…";
+  if (feed.textContent !== content) {
+    feed.textContent = content;
+    feed.scrollTop = feed.scrollHeight;
+  }
+}
+$("holdMessages").onclick = () => { holdMessages(!messageHeld); renderMessages(); };
+$("clearMessages").onclick = () => { messageCut = messageStop; holdMessages(false); renderMessages(); };
+$("restoreMessages").onclick = () => { messageCut = 0; holdMessages(false); renderMessages(); };
+$("openMessages").onclick = () => { show("flight"); $("linesTab").click(); };

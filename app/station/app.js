@@ -502,7 +502,7 @@ function update() {
           "</span>",
       )
       .join("") || "尚未指定";
-  $("packets").innerHTML = table(
+  $("packets").innerHTML = isLegacy() ? originalHeaders(cache.get(data.session), r.total || 0) : table(
     ["類型", "計數", "最近 payload · HEX"],
     Object.entries(r.types || {}).map(([k, n]) => [
       s.types[k] || "0x" + Number(k).toString(16),

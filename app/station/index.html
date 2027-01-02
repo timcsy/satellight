@@ -75,15 +75,24 @@
             <button id="gpsTab" aria-pressed="true">定位</button>
             <button id="attTab" aria-pressed="false">姿態</button>
             <button id="signalTab" aria-pressed="false">收訊</button>
-            <button id="linesTab" aria-pressed="false" hidden>文字</button>
+            <button id="linesTab" aria-pressed="false">訊息</button>
             <button id="plotTab" aria-pressed="false">趨勢</button>
           </div>
           <div id="signalData"></div>
           <div id="fix"></div>
-          <div id="textPanel" hidden>
+          <div id="textPanel">
+            <div class="messageBar">
+              <strong>Message</strong>
+              <button id="holdMessages">暫停</button>
+              <button id="clearMessages">清空</button>
+              <button id="restoreMessages">復原</button>
+            </div>
+            <small id="messageSource"></small>
+            <pre id="messageFeed" tabindex="0" aria-label="最近訊息"></pre>
+            <details id="currentWindow"><summary>當前時間窗</summary>
 
             <small id="textOffset"></small>
-            <pre id="textLines"></pre>
+            <pre id="textLines"></pre></details>
           </div>
           <div id="attPanel">
           <div class="attitude">
@@ -150,7 +159,7 @@
       </article>
       </div>
       <div data-panel="封包">
-      <article id="packets"></article>
+      <button id="openMessages">查看逐筆訊息 Message</button><article id="packets"></article>
       </div>
       <div data-panel="最近事件">
         <article>

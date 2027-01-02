@@ -1136,3 +1136,10 @@ footer {
     font-size: 11px;
   }
 }
+#panes { justify-content: space-between; gap: 4px; }
+#textPanel { display:flex; flex-direction:column; min-height:0; gap:6px; overflow:auto; padding-top:6px }
+.messageBar { display:flex; align-items:center; gap:5px }
+.messageBar strong { margin-right:auto; font-size:13px }
+.messageBar button { font-size:12px; padding:4px 7px }
+#messageFeed { margin:0; overflow:auto; flex:1 1 auto; min-height:36px; white-space:pre-wrap; overflow-wrap:anywhere; color:var(--accent); font:12px/1.55 ui-monospace,monospace; }
+#currentWindow { font-size:12px; max-height:45%; overflow:auto; flex-shrink:0 }

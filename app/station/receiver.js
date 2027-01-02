@@ -298,6 +298,7 @@ function legacy(r, b) {
   let i = 0;
   for (const s of dec.decode(b).split(/\r?\n/)) {
     if (!s) continue;
+    (r.originalLines ||= []).push(s);
     let k = 255;
     const t = r.start / 1000 + i++ * 0.25;
     try {

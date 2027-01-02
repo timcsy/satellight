@@ -30,6 +30,12 @@ try {
     await poll();
   });
   const raw = await p.evaluate(() => hexOf(liveRun.raw()));
+  await p.click("#linesTab");
+  await p.waitForFunction('$("messageFeed").textContent.includes("ID 1")');
+  await p.click("#clearMessages");
+  assert.equal(await p.textContent("#messageFeed"), "等待訊息…");
+  await p.click("#restoreMessages");
+  assert.match(await p.textContent("#messageFeed"), /ID 1/);
   await p.click("#textView");
   await p.waitForFunction("textMode && v.Tin===26.75 && v.qw===undefined");
   assert.match(await p.textContent("#textLines"), /\$GPGGA,/);
@@ -76,12 +82,19 @@ try {
   });
   await p.waitForFunction("r.id===1 && projection.cursor===12");
   assert.match(await p.textContent("#textLines"), /\$GPGGA,080001/);
+  const first = await p.textContent("#messageFeed");
+  assert.match(first, /\$GPGGA,080001/);
+  assert.doesNotMatch(first, /080002/);
+  await p.click("#holdMessages");
   await p.evaluate(async () => {
     end = 2;
     await poll();
   });
   await p.waitForFunction("r.id===2 && projection.cursor===24");
   assert.match(await p.textContent("#textLines"), /\$GPGGA,080002/);
+  assert.equal(await p.textContent("#messageFeed"), first);
+  await p.click("#holdMessages");
+  assert.match(await p.textContent("#messageFeed"), /080002/);
   await p.click("#binaryView");
   await p.waitForFunction("!textMode && v.qw!==undefined && r.id===2");
   assert.equal(await p.evaluate(() => hexOf(liveRun.raw())), raw);
