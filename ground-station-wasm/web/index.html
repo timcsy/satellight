@@ -22,9 +22,6 @@
     ><nav id="nav" aria-label="主選單"></nav>
     <span id="mode"></span>
     <button id="status" aria-label="查看接收狀態與鏈路診斷"></button>
-  </header>
-  <aside id="notice" hidden></aside>
-  <main>
     <div class="row" id="tools">
       <small id="stamp"></small>
       <span id="linkBrief"></span>
@@ -34,6 +31,9 @@
       <button id="textView" aria-pressed="false">轉換文字</button>
     </div>
     </div>
+  </header>
+  <aside id="notice" hidden></aside>
+  <main>
     <div id="textOptions" hidden>
       <div class="row">
         <strong>BalloonReceiver</strong>
@@ -46,27 +46,31 @@
     </div>
     <div id="workspace">
     <section id="flight" aria-label="飛行總覽">
-      <div class="tiles" id="summary"></div>
+
 
         <article class="mapbox">
           <div class="row">
             <h2>飛行軌跡</h2>
-            <select id="region">
+            <select id="region" aria-label="地圖區域">
               <option>NCKU</option>
               <option>Tainan</option></select
-            ><select id="zoom"></select
+            ><select id="zoom" aria-label="地圖縮放"></select
             ><button id="follow">跟隨</button><button id="home">置中</button>
           </div>
           <div class="map">
-            <canvas id="map"></canvas><span id="outside"></span
+            <canvas id="map" aria-label="飛行軌跡與參考點"></canvas>
+            <button id="palette" aria-pressed="false" title="切換原色底圖">原色</button>
+            <div class="north" aria-label="上方為北">N<svg viewBox="0 0 24 24" width="23"><path d="M12 1L3 22l9-5 9 5Z" fill="#fff"/><path d="M12 1v16l9 5Z" fill="#7594aa"/></svg></div><span id="outside"></span
             ><small>© OpenStreetMap contributors · 離線</small>
           </div>
           <div class="row">
-            <select id="reference"></select>
+            <select id="reference" aria-label="地面參考點"></select>
             <div id="location"></div>
           </div>
         </article>
-        <article id="telemetry">
+    </section>
+    <div class="tiles" id="summary"></div>
+    <article id="telemetry">
           <div class="switcher" id="panes">
             <button id="gpsTab" aria-pressed="true">定位</button>
             <button id="attTab" aria-pressed="false">姿態</button>
@@ -88,11 +92,11 @@
           <div id="att"></div>
           </div>
         </article>
-    </section>
     <section id="science" hidden>
       <h1>光場與環境</h1>
       <div data-panel="光感">
         <article id="light"></article>
+        <article id="spectrum"><h2>各面光感讀值 <small>RGB · 原始計數</small></h2><div id="rgb"></div></article>
       </div>
       <div data-panel="環境">
         <div class="tiles" id="env"></div>
@@ -105,6 +109,7 @@
       <h1>供電與自訂監控</h1>
       <div data-panel="電源">
         <div class="tiles" id="rails"></div>
+        <p>最近 60 筆 · 各通道獨立刻度，折線中斷表示缺測或接收缺口。</p>
       </div>
       <div data-panel="自訂監控">
         <div id="custom"></div>
@@ -165,8 +170,8 @@
           ><button id="load">載入回放</button
           ><button id="refresh">重新整理</button>
         </div>
-        <button id="segments">下載接收分段 ZIP</button> <button id="removeRun">刪除所選舊紀錄</button><p id="sessionName"></p>
-        <div id="downloads" class="row"></div>
+        <button id="segments">下載接收分段 ZIP</button> <button id="removeRun">刪除所選舊紀錄</button>
+        <h2>目前檢視的任務</h2><p id="sessionName"></p><div id="fileStats"></div><div id="downloads" class="row"></div>
         <details id="exports"><summary>其他匯出格式與分析資料</summary>
           <div id="extraDownloads" class="row"></div>
         </details>
@@ -300,6 +305,7 @@
       </div>
     </section>
     <article id="trend">
+      <h2>量測趨勢 <small id="trendUnit">依接收順序</small></h2>
       <div class="row">
         <button id="freeze">暫停圖表</button
         ><select id="channel" aria-label="趨勢欄位"></select

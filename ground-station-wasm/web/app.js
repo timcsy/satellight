@@ -66,13 +66,25 @@ function show(id) {
     $(k).hidden = k !== id;
     $("nav" + k).classList.toggle("on", id === k);
   }
+  if (init && (id === "science" || id === "power")) update();
   if (id === "archive" && $("timelinePanel").clientWidth) drawHistory();
-  $("trend").hidden = ["settings", "archive", "link"].includes(id);
+
   draw();
 }
+const symbols = {
+  flight: "M3 10 21 3l-7 18-3-8z",
+  science: "M9 3h6M10 3v7l-6 9q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8",
+  power: "M14 2 4 14h7l-1 8 10-12h-7z",
+  link: "M3 19v-3m6 3v-7m6 7V8m6 11V4",
+  archive: "M3 6q0-2 2-2h5l3 3h6q2 0 2 2v9q0 2-2 2H5q-2 0-2-2zM4 11h16",
+  settings:
+    "M12 12v9m-4 0h8M9 9a3 3 0 1 0 6 0 3 3 0 1 0-6 0M6 4q-5 5 0 10m12-10q5 5 0 10",
+};
 for (let [k, label] of Object.entries(pages)) {
   let b = document.createElement("button");
-  b.textContent = label;
+  b.innerHTML =
+    `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${symbols[k]}"/></svg>` +
+    label;
   b.id = "nav" + k;
   b.onclick = () => show(k);
   $("nav").append(b);
@@ -88,10 +100,14 @@ function selectPane(name) {
 }
 selectPane("gps");
 for (const button of $("panes").children)
-  button.onclick = () => { selectPane(button.id.slice(0,-3)); draw(); };
+  button.onclick = () => {
+    selectPane(button.id.slice(0, -3));
+    draw();
+  };
 const compact = matchMedia("(max-width: 760px), (max-height: 590px)");
 compact.onchange = () => {
-  if (!compact.matches && $("workspace").dataset.pane === "plot") selectPane("gps");
+  if (!compact.matches && $("workspace").dataset.pane === "plot")
+    selectPane("gps");
   draw();
 };
 
@@ -209,7 +225,7 @@ function update() {
               ? "串口資料"
               : "待機");
   const recording =
-    (s.mode === "idle"
+    s.mode === "idle"
       ? "未錄製"
       : s.mode === "fault"
         ? "寫入異常"
@@ -219,10 +235,11 @@ function update() {
             : "模擬錄製中"
           : s.connected
             ? "串口錄製中"
-            : "串口重連");
+            : "串口重連";
   $("status").textContent = recording;
   $("status").classList.toggle("warn", s.mode === "fault" || !!s.disconnected);
-  $("health").textContent = recording +
+  $("health").textContent =
+    recording +
     "　" +
     s.count +
     " 筆　" +
@@ -261,7 +278,9 @@ function update() {
     warn = [
       s.error,
       s.disconnected ? "斷線自 " + clock(s.disconnected) : "",
-      s.quality?.gap || s.quality?.crc ? "錄製缺口 " + (s.quality.gap || 0) + " · CRC " + (s.quality.crc || 0) : "",
+      s.quality?.gap || s.quality?.crc
+        ? "錄製缺口 " + (s.quality.gap || 0) + " · CRC " + (s.quality.crc || 0)
+        : "",
       s.full ? "接收緩衝曾滿 " + s.full + " 次，請核對序號" : "",
       s.backlog >= s.threshold ? "串口積壓 " + s.backlog + " B" : "",
       r.t && (!r.rx || r.rx_age > 4.5) ? "收訊中斷" : "",
@@ -272,8 +291,7 @@ function update() {
   $("recover").hidden = s.mode !== "fault";
   $("notice").hidden = !warn.length;
   $("notice").textContent = warn.join("　·　");
-  $("stamp").textContent =
-    (replay ? "回放 " : "接收 ") + clock(r.rx);
+  $("stamp").textContent = (replay ? "回放 " : "接收 ") + clock(r.rx);
   $("stamp").title = data.session || "";
   $("playback").hidden = !replay;
   $("review").hidden = replay;
@@ -286,14 +304,29 @@ function update() {
       nofix,
     ) +
     metric("電池電壓", "Vbatt", "V") +
-    (isLegacy() ? metric("內部溫度","Tin","°C") : textMode
-      ? metric($("brTemp").selectedOptions[0].textContent, tempKeys[textTemp()-18], "°C")
-      : metric("外部溫度", "Tout", "°C"));
-  $("linkBrief").textContent = (r.total || 0) + (isLegacy() ? " 行" : " 封包") +
-    "　缺口 " + (r.stats?.gap || 0) + "　CRC " + (r.stats?.crc || 0);
+    (isLegacy()
+      ? metric("內部溫度", "Tin", "°C")
+      : textMode
+        ? metric(
+            $("brTemp").selectedOptions[0].textContent,
+            tempKeys[textTemp() - 18],
+            "°C",
+          )
+        : metric("外部溫度", "Tout", "°C"));
+  $("linkBrief").textContent =
+    (r.total || 0) +
+    (isLegacy() ? " 行" : " 封包") +
+    "　缺口 " +
+    (r.stats?.gap || 0) +
+    "　CRC " +
+    (r.stats?.crc || 0);
   $("signalData").innerHTML = lines({
-    "已讀取": r.total || 0, "序號缺口": r.stats?.gap || 0, "CRC 錯誤": r.stats?.crc || 0,
-    "重複": r.stats?.duplicate || 0, "晚到": r.stats?.late || 0, "無效": r.stats?.invalid || 0
+    已讀取: r.total || 0,
+    序號缺口: r.stats?.gap || 0,
+    "CRC 錯誤": r.stats?.crc || 0,
+    重複: r.stats?.duplicate || 0,
+    晚到: r.stats?.late || 0,
+    無效: r.stats?.invalid || 0,
   });
   $("packetStats").innerHTML =
     tile(
@@ -314,9 +347,11 @@ function update() {
       (v.utc ? new Date(v.utc * 1000).toISOString().slice(11, 19) : "—"),
     "衛星數 / HDOP": nofix ? "—" : v.satellites + " / " + num(v.hdop),
     [r.bucketMs != null ? "定位時間窗起點" : "定位接收時間"]: r.ts?.latitude
-      ? r.bucketMs != null ? "T+" + r.bucketMs/1000 + " s" : sim
-        ? "T+" + r.ts.latitude + " s"
-        : clock(r.ts.latitude)
+      ? r.bucketMs != null
+        ? "T+" + r.bucketMs / 1000 + " s"
+        : sim
+          ? "T+" + r.ts.latitude + " s"
+          : clock(r.ts.latitude)
       : "—",
     緯度: num(v.latitude, 6),
     經度: num(v.longitude, 6),
@@ -353,6 +388,32 @@ function update() {
             : "無效",
     ]),
   );
+  if (page === "science") {
+    const sensors = ["Top", "Bottom", "A", "B", "C"];
+    const readings = sensors.map((side) => [..."RGB"].map((c) => v[side + c]));
+    const peak = Math.max(1, ...readings.flat().filter(Number.isFinite));
+    $("rgb").innerHTML = readings
+      .map((values, i) => {
+        const valid =
+          !stale(sensors[i] + "R") && (v[sensors[i] + "Quality"] & 3) === 1;
+        return (
+          "<div>" +
+          (valid
+            ? values
+                .map((x) =>
+                  Number.isFinite(x)
+                    ? '<i style="height:' + (100 * x) / peak + '%"></i>'
+                    : "—",
+                )
+                .join("")
+            : "—") +
+          "<small>" +
+          ["頂面", "底面", "側面 A", "側面 B", "側面 C"][i] +
+          "</small></div>"
+        );
+      })
+      .join("");
+  }
   $("env").innerHTML =
     metric("內溫", "Tin", "°C") +
     metric("外溫", "Tout", "°C") +
@@ -369,17 +430,36 @@ function update() {
       ...[..."xyz"].map((c) => v[k + c] ?? "—"),
     ]),
   );
-  $("rails").innerHTML = [
-    "VepsG",
-    "Vbatt",
-    "Vsolar",
-    "TS",
-    "3V3",
-    "5V",
-    "3V3efuse",
-  ]
+  const rails = ["VepsG", "Vbatt", "Vsolar", "TS", "3V3", "5V", "3V3efuse"];
+  $("rails").innerHTML = rails
     .map((k, i) => metric(k + " · ADC " + (v["ADC" + i] ?? "—"), k, "V"))
     .join("");
+  if (page === "power")
+    for (const [i, cell] of [...$("rails").children].entries()) {
+      const key = rails[i];
+      const series = rows.slice(-60);
+      const good = (p) => Number.isFinite(p.v[key]) && p.t - p.ts[key] <= 4.5;
+      const values = series.filter(good).map((p) => p.v[key]);
+      if (values.length < 2) continue;
+      const lo = Math.min(...values),
+        span = Math.max(0.1, Math.max(...values) - lo);
+      const d = series
+        .map((p, j) =>
+          good(p)
+            ? (j && good(series[j - 1]) && !p.gapBefore ? "L" : "M") +
+              (j * 120) / (series.length - 1) +
+              " " +
+              (26 - (22 * (p.v[key] - lo)) / span)
+            : "",
+        )
+        .join(" ");
+      cell.insertAdjacentHTML(
+        "beforeend",
+        '<svg aria-label="近 60 筆，各通道獨立刻度" viewBox="0 0 120 30"><path d="' +
+          d +
+          '" stroke="currentColor" fill="none" stroke-width="1.7"/></svg>',
+      );
+    }
   let stats = r.stats || {};
   $("quality").innerHTML =
     Object.entries({
@@ -446,6 +526,9 @@ function update() {
       "依 E4 原始採樣時間排序。補傳紀錄只加入歷史資料。";
   }
   $("mergeHistory").disabled = !data.session || data.session.endsWith("legacy");
+  $("fileStats").textContent = data.session
+    ? "整場 " + data.count + " 筆快照　·　目前檢視第 " + (r.id || 0) + " 筆"
+    : "";
   $("sessionName").textContent = data.session || "未選取任務";
   if ($("downloads").dataset.key !== data.session) {
     $("downloads").dataset.key = data.session;
@@ -506,7 +589,12 @@ function update() {
           k,
           k.startsWith("custom.")
             ? (session ? data.config : cfg).fields[+k.slice(7)]?.label || k
-            : ({altitude_msl_m:"海拔高度 (m)",Vbatt:"電池電壓 (V)",Tout:"外部溫度 (°C)",Tin:"內部溫度 (°C)"})[k] || k,
+            : {
+                altitude_msl_m: "海拔高度 (m)",
+                Vbatt: "電池電壓 (V)",
+                Tout: "外部溫度 (°C)",
+                Tin: "內部溫度 (°C)",
+              }[k] || k,
         ]),
       ),
     );
@@ -629,13 +717,27 @@ function map() {
     y = h / 2 + dy,
     W = img.width * scale,
     H = img.height * scale;
-  ctx.drawImage(img, x - W / 2, y - H / 2, W, H);
+  if (!img.night) {
+    const tile = document.createElement("canvas");
+    tile.width = img.width;
+    tile.height = img.height;
+    const paint = tile.getContext("2d");
+    paint.filter = "invert(1) grayscale(90%) contrast(1.16) brightness(1.6)";
+    paint.drawImage(img, 0, 0);
+    paint.filter = "none";
+    paint.globalCompositeOperation = "screen";
+    paint.fillStyle = "#102033";
+    paint.fillRect(0, 0, tile.width, tile.height);
+    img.night = tile;
+  }
+  const original = $("palette").getAttribute("aria-pressed") === "true";
+  ctx.drawImage(original ? img : img.night, x - W / 2, y - H / 2, W, H);
   $("outside").textContent =
     pos && (Math.abs(pos[0]) > W / 2 || Math.abs(pos[1]) > H / 2)
       ? "超出底圖範圍，請切換區域或縮小"
       : "";
   ctx.lineWidth = 3;
-  ctx.strokeStyle = "#0066d9";
+  ctx.strokeStyle = original ? "#005ccb" : "#53fadb";
   ctx.beginPath();
   let pen = false;
   for (let [id, lat, lon] of data.trail || []) {
@@ -652,7 +754,7 @@ function map() {
   }
   for (let [name, a, b] of (session ? data.config : cfg).points) {
     let [u, m] = offset(a, b);
-    ctx.fillStyle = "#122e51";
+    ctx.fillStyle = original ? "#122e51" : "#ffcf79";
     ctx.fillRect(x + u - 5, y + m - 5, 10, 10);
     ctx.font = "bold 13px system-ui";
     ctx.fillText(name, x + u + 8, y + m);
@@ -697,11 +799,11 @@ function map() {
   if (pos) {
     ctx.beginPath();
     ctx.arc(x + pos[0], y + pos[1], 20, 0, 7);
-    ctx.fillStyle = "#1b5ee526";
+    ctx.fillStyle = "#29ffd94a";
     ctx.fill();
     ctx.beginPath();
     ctx.arc(x + pos[0], y + pos[1], 8, 0, 7);
-    ctx.fillStyle = v.fix && !stale("latitude") ? "#145fee" : "#8c8c8c";
+    ctx.fillStyle = v.fix && !stale("latitude") ? "#00bba6" : "#8c8c8c";
     ctx.fill();
     ctx.strokeStyle = "white";
     ctx.stroke();
@@ -727,15 +829,15 @@ function draw() {
   if (!b.length) return;
   let lo = Math.min(...b),
     hi = Math.max(...b);
-  $("range").textContent = num(lo) + " — " + num(hi);
-  ctx.strokeStyle = "#e1e6ed";
+  $("range").textContent = "最低  " + num(lo) + "　　 最高  " + num(hi);
+  ctx.strokeStyle = "#2c3946";
   for (let i = 0; i < 4; i++) {
     ctx.beginPath();
-    ctx.moveTo(0, 8 + i * (h-16) / 3);
-    ctx.lineTo(w, 8 + i * (h-16) / 3);
+    ctx.moveTo(0, 8 + (i * (h - 16)) / 3);
+    ctx.lineTo(w, 8 + (i * (h - 16)) / 3);
     ctx.stroke();
   }
-  ctx.strokeStyle = "#1263e5";
+  ctx.strokeStyle = "#53ebcd";
   ctx.lineWidth = 2.5;
   ctx.beginPath();
   let pen = false;
@@ -745,15 +847,23 @@ function draw() {
       return;
     }
     let x = (i * w) / Math.max(1, a.length - 1),
-      y = hi === lo ? h / 2 : h - 8 - ((t - lo) * (h-16)) / (hi - lo);
-    ctx[pen && !rows[rows.length-a.length+i].gapBefore ? "lineTo" : "moveTo"](x, y);
+      y = hi === lo ? h / 2 : h - 8 - ((t - lo) * (h - 16)) / (hi - lo);
+    ctx[
+      pen && !rows[rows.length - a.length + i].gapBefore ? "lineTo" : "moveTo"
+    ](x, y);
     pen = true;
   });
   ctx.stroke();
   if (pen) {
     ctx.fillStyle = ctx.strokeStyle;
     ctx.beginPath();
-    ctx.arc(a.length === 1 ? 3 : w - 3, hi === lo ? h/2 : h - 8 - (a.at(-1)-lo)*(h-16)/(hi-lo),3,0,Math.PI*2);
+    ctx.arc(
+      a.length === 1 ? 3 : w - 3,
+      hi === lo ? h / 2 : h - 8 - ((a.at(-1) - lo) * (h - 16)) / (hi - lo),
+      3,
+      0,
+      Math.PI * 2,
+    );
     ctx.fill();
   }
 }
@@ -1027,6 +1137,12 @@ $("map").onpointermove = (e) => {
   }
 };
 $("map").onlostpointercapture = () => (drag = null);
+$("palette").onclick = () => {
+  const original = $("palette").getAttribute("aria-pressed") !== "true";
+  $("palette").setAttribute("aria-pressed", String(original));
+  $("palette").classList.toggle("active", original);
+  map();
+};
 $("home").onclick = () => {
   dx = dy = 0;
   tracking = false;

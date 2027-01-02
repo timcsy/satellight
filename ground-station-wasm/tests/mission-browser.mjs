@@ -30,9 +30,7 @@ try {
     return (await future).path();
   };
   await p.goto(pathToFileURL("dist/workshop.html").href);
-  const tasks = JSON.parse(
-    fs.readFileSync("teacher/workshop.json"),
-  );
+  const tasks = JSON.parse(fs.readFileSync("teacher/workshop.json"));
   for (const [i, [, , ans]] of tasks.entries()) {
     await select("exercise", String(i));
     await fill("attempt", ans);
@@ -45,18 +43,34 @@ try {
   assert.equal(await p.locator("#summary .tile").count(), 3);
   assert.equal(await p.isVisible("#playback"), false);
   assert.equal(await p.isVisible("#att"), false);
-  const panel = (label) => p.getByRole("button", {name:label,exact:true}).click();
+  const panel = (label) =>
+    p.getByRole("button", { name: label, exact: true }).click();
   const assertFits = async () => {
     const overflow = await p.evaluate(() =>
-      [...document.querySelectorAll("body,main,#workspace,.mapbox,#telemetry,#trend,#summary")]
-        .filter(el => el.clientHeight && (el.scrollHeight > el.clientHeight + 2 ||
-          el.scrollWidth > el.clientWidth + 2))
-        .map(el => el.id || el.className || el.tagName));
+      [
+        ...document.querySelectorAll(
+          "body,main,#workspace,.mapbox,#telemetry,#trend,#summary",
+        ),
+      ]
+        .filter(
+          (el) =>
+            el.clientHeight &&
+            (el.scrollHeight > el.clientHeight + 2 ||
+              el.scrollWidth > el.clientWidth + 2),
+        )
+        .map((el) => el.id || el.className || el.tagName),
+    );
     assert.deepEqual(overflow, []);
     assert(await p.isVisible("#map"));
   };
-  for (const [width,height] of [[1366,768],[1024,640],[390,844],[320,640],[1280,720]]) {
-    await p.setViewportSize({width,height});
+  for (const [width, height] of [
+    [1366, 768],
+    [1024, 640],
+    [390, 844],
+    [320, 640],
+    [1280, 720],
+  ]) {
+    await p.setViewportSize({ width, height });
     await assertFits();
     if (width < 760) {
       await click("plotTab");
@@ -84,6 +98,25 @@ try {
   await click("navflight");
   if (process.env.SATELLIGHT_MAP) {
     assert.equal(await p.evaluate("Object.keys(info.maps).length"), 9);
+    await wait("img?.night");
+    // A second filter pass on the tint layer once made the entire tile white.
+    assert(
+      await p.evaluate(() => {
+        const pixels = img.night
+          .getContext("2d")
+          .getImageData(0, 0, 300, 200).data;
+        let low = 255,
+          high = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+          low = Math.min(low, pixels[i]);
+          high = Math.max(high, pixels[i]);
+        }
+        return high - low > 50;
+      }),
+    );
+    await click("palette");
+    assert.equal(await p.getAttribute("#palette", "aria-pressed"), "true");
+    await click("palette");
     for (const region of ["NCKU", "Tainan"]) {
       await select("region", region);
       for (const z of await p
@@ -97,7 +130,38 @@ try {
   await wait(
     "document.getElementById('sat').style.transform.includes('rotate3d')",
   );
+  for (const id of ["science", "power", "link", "archive", "settings"]) {
+    await click("nav" + id);
+    for (const tab of await p.locator("#" + id + " .switcher button").all()) {
+      await tab.click();
+      assert.equal(
+        await p.locator("#" + id + " [data-panel]:visible").count(),
+        1,
+      );
+      assert(await p.isVisible("#chart"));
+      assert(await p.isVisible("#summary"));
+    }
+    await p
+      .locator("#" + id + " .switcher button")
+      .first()
+      .click();
+    assert(
+      await p.evaluate(() => {
+        const e = document.querySelector(
+          "section:not([hidden]) [data-panel]:not([hidden])",
+        );
+        return (
+          e.scrollHeight <= e.clientHeight + 2 &&
+          e.scrollWidth <= e.clientWidth + 2
+        );
+      }),
+      id,
+    );
+  }
+  await click("navscience");
+  assert.equal(await p.locator("#rgb i").count(), 15);
   await click("navpower");
+  assert.equal(await p.locator("#rails svg").count(), 7);
   await panel("自訂監控");
   await p.click("#fields summary");
   await p.click("#field button");
