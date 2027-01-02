@@ -21,7 +21,7 @@ const courseBR = {
         (name, i) => "$ADC," + (i + 2) + ",1,0,V," + name + ",3,",
       ),
       "!SPACE,",
-      "SECEP,2,1,0,,Sequence,3,",
+      "SECEP,2,1,0,count,Sequence,3,",
       "SECEP,4,1,0,C,Unit J Temperature,3,",
     ].join("\r\n") + "\r\n",
 };
@@ -177,7 +177,7 @@ function brLine(rec, line, time) {
 }
 function readBR(rec, bytes, time) {
   // LF completes a record. Decode only after framing so split UTF-8 is safe.
-  const live = rec.config.brLive;
+  const live = rec.config.brLive || rec.config.requireLF;
   const pending = (rec.pending ||= []);
   for (let i = 0; i < bytes.length || (!live && i === bytes.length); i++) {
     const byte = bytes[i] ?? 10;
@@ -199,6 +199,7 @@ function readBR(rec, bytes, time) {
 }
 
 function setupBR() {
+  $("brCompare").onchange = renderBR;
   $("serialFormat").value = cfg.serialFormat || "binary";
   $("serialFormat").onchange = () => {
     const text = $("serialFormat").value === "text";
@@ -259,7 +260,10 @@ function setupBR() {
           parsed.counters.filter(Boolean).length +
           " 個計數器 · " +
           parsed.fields.filter(Boolean).length +
-          " 個欄位",
+          " 個欄位" +
+          (parsed.fields.some((f) => f && !f.unit)
+            ? " · 空單位欄位在原版不顯示，建議填 count"
+            : ""),
       );
     } catch (err) {
       result(err.message);
@@ -279,12 +283,18 @@ function setupBR() {
     );
 }
 function renderBR() {
+  showComparison();
   const br = cache.get(data.session)?.br;
+  const contrast = $("brCompare").checked;
   $("brTotals").innerHTML = br
     ? br.counters
         .map((name, i) =>
           name
-            ? "<span>" + esc(name) + " · " + (r.brCounts?.[i] || 0) + "</span>"
+            ? "<span>" +
+              esc(name) +
+              " · " +
+              (r.brCounts?.[i] || (contrast ? "" : 0)) +
+              "</span>"
             : "<i></i>",
         )
         .join("") +
@@ -297,8 +307,11 @@ function renderBR() {
         .map((f) => {
           if (!f) return "<i></i>";
           const old = Number.isFinite(v[f.key]) && stale(f.key);
+          const ref = comparison?.values.get(f);
+          const hint = !contrast ? "" : !f.unit ? " · 原版略過" :
+            ref?.note ? " · 原版 " + num(ref.value,4) : "";
           return tile(
-            f.title + (old ? " · 過期" : ""),
+            f.title + (old ? " · 過期" : "") + hint,
             num(v[f.key], 4),
             f.unit,
             old,
@@ -309,4 +322,69 @@ function renderBR() {
         })
         .join("")
     : "";
+}
+
+// Separate presentation state: never feed compatibility substitutions to measure().
+let comparison;
+function brDisplay(rec, stop) {
+  if (comparison?.rec !== rec || stop < comparison.cursor)
+    comparison = { rec, cursor: 0, values: new Map() };
+  const view = comparison;
+  while (view.cursor < stop) {
+    const line = rec.originalLines[view.cursor++];
+    const header = rec.br.headers.find((x) => line.startsWith(x.name));
+    if (!header) continue;
+    if (line.startsWith("$GPGGA")) {
+      const body = line.split("*")[0];
+      try {
+        view.gps = gpsLine(body);
+        view.unverified = !gpsLine(line) || !line.includes("*");
+      } catch {
+        view.gps = null;
+      }
+      continue;
+    }
+    const tokens = line.split(",");
+    for (const f of header.fields) {
+      if (!f.unit) continue;
+      if (f.col >= tokens.length) {
+        const old = view.values.get(f);
+        if (old) old.note = "沿用前值";
+        continue;
+      }
+      const raw = brNumber(tokens[f.col]);
+      view.values.set(f, {
+        value: (raw ?? 0) * f.a + f.b,
+        note: raw == null ? "原版補零" : "",
+      });
+    }
+  }
+  return rec.br.fields.filter(Boolean).map((f) => {
+    const record = view.values.get(f);
+    return [
+      f.title,
+      record ? num(record.value, 4) + " " + f.unit : "",
+      !f.unit ? "空單位，原版不顯示" : record?.note || "",
+    ];
+  });
+}
+function showComparison() {
+  const rec = cache.get(data.session);
+  const on = !!rec?.br && $("brCompare").checked;
+  $("brComparison").hidden = !on;
+  if (on) {
+    $("brTable").innerHTML = table(
+      ["欄位", "原版顯示", "差異"],
+      brDisplay(rec, r.total || 0),
+    );
+    const gps = comparison.gps;
+    $("brGps").textContent = gps?.fix
+      ? "GPGGA · " +
+        gps.utc_time +
+        " UTC · " +
+        num(gps.altitude_msl_m, 1) +
+        " m" +
+        (comparison.unverified ? " · 校驗未通過或缺少校驗碼，僅供對照" : "")
+      : "";
+  } else comparison = undefined;
 }

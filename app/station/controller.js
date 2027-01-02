@@ -168,6 +168,7 @@ async function endpoint(path, options = {}) {
       const bytes = new Uint8Array(await options.body.arrayBuffer());
       if (!bytes.length) throw Error("空白紀錄");
       const rec = create(url.pathname.slice(1));
+      if (rec.mode==="legacy") rec.config.requireLF = !$("allowTail").checked;
       ingest(rec, bytes, rec.start / 1000, true);
       if (!rec.rows.length) {
         cache.delete(rec.name);
@@ -224,7 +225,7 @@ async function indexedImport(files) {
   const entry = (name) => files.find((f) => f.name === name);
   const index = entry("index.csv");
   if (!index) throw Error("缺少 index.csv");
-  let input = entry("rx.bin");
+  let input = entry("rx.bin") || files.find(f => /^SerialPortRx.*\.log$/i.test(f.name));
   if (!input) {
     const parts = files
       .filter((f) => /^(br|rx)-\d+\.bin$/.test(f.name))
@@ -266,6 +267,7 @@ async function indexedImport(files) {
       compileBR(settings.br);
       cfg.br = settings.br;
       cfg.brLive = settings.brLive===true;
+      cfg.requireLF = settings.requireLF===true;
     }
     const cal = settings.calibration;
     if (

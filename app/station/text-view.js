@@ -217,7 +217,8 @@ function renderMessages() {
   if (!rec) return;
   const stop = r.total || 0;
   const legacy = isLegacy(), converted = !legacy && textMode;
-  const key = JSON.stringify([data.session, converted, converted && projection?.key]);
+  const system = $("systemMessages").getAttribute("aria-pressed")==="true";
+  const key = JSON.stringify([data.session,system, converted, converted && projection?.key]);
   if (key !== messageKey || stop < messageStop) {
     messageKey = key;
     messageCut = 0;
@@ -227,7 +228,17 @@ function renderMessages() {
   if (messageHeld || $("workspace").dataset.pane !== "lines") return;
   const start = Math.max(messageCut, stop - 200);
   let lines, label;
-  if (legacy) {
+  if (system) {
+    label = "系統訊息";
+    lines = [
+      "Satellight · "+(legacy ? "原生文字" : "二進位"),
+      "相容對象 · National Cheng Kung University",
+      "BalloonReceiver Software Version: 1.03.03",
+      "任務 · "+data.session,
+      ...(data.logs || []).slice(0,196).reverse().map(([time,kind,detail])=>clock(time)+" "+kind+" "+detail)
+    ];
+    if (messageCut) lines = lines.filter((_,i)=>i>=4 && data.logs[lines.length-i-1][0]>messageCut);
+  } else if (legacy) {
     label = rec.config.brLive ? "COM 原文" : "匯入原文";
     lines = (rec.originalLines || []).slice(start, stop);
   } else if (converted) {
@@ -254,6 +265,14 @@ function renderMessages() {
   }
 }
 $("holdMessages").onclick = () => { holdMessages(!messageHeld); renderMessages(); };
-$("clearMessages").onclick = () => { messageCut = messageStop; holdMessages(false); renderMessages(); };
+$("clearMessages").onclick = () => { messageCut = $("systemMessages").getAttribute("aria-pressed")==="true" ? now() : messageStop; holdMessages(false); renderMessages(); };
 $("restoreMessages").onclick = () => { messageCut = 0; holdMessages(false); renderMessages(); };
 $("openMessages").onclick = () => { show("flight"); $("linesTab").click(); };
+
+$("systemMessages").onclick = e => {
+  const button=e.currentTarget;
+  const on=button.getAttribute("aria-pressed")!=="true";
+  button.setAttribute("aria-pressed",String(on));
+  button.textContent=on?"逐筆":"系統";
+  renderMessages();
+};

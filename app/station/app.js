@@ -529,9 +529,11 @@ function update() {
       .filter(([t]) => t > (cleared[data.session] || 0))
       .map(([t, k, x]) => [clock(t), k, x]),
   );
-  if (!$("brDownload").dataset.busy)
-    $("brDownload").disabled =
-      !data.session || data.session.endsWith("-legacy");
+  if (!$("brDownload").dataset.busy) $("brDownload").disabled = !data.session;
+  $("rawHelp").hidden = !isLegacy();
+  $("binaryHelp").hidden = $("binaryNote").hidden =
+    $("brTemp").parentElement.hidden = $("brInterval").parentElement.hidden = !!isLegacy();
+  $("brDownload").textContent = isLegacy() ? "下載 Raw Log 回放包" : "下載文字回放包";
   if (historySession !== data.session) {
     historySession = data.session;
     historyGroups.clear();
@@ -1223,6 +1225,7 @@ $("counts").onclick = (e) => {
       },
     });
 };
+$("source").onchange = () => { $("tailOption").hidden = $("source").value!=="legacy"; };
 $("import").onclick = async () => {
   const f = $("sourceFile").files[0];
   if (!f) return toast("請選擇檔案");
@@ -1286,7 +1289,7 @@ $("brDownload").onclick = async () => {
     if (!response.ok) throw Error((await response.json()).error);
     const link = document.createElement("a");
     link.href = URL.createObjectURL(await response.blob());
-    link.download = name + "-BR-" + interval + "s.zip";
+    link.download = name + (name.endsWith("-legacy") ? "-RawLog.zip" : "-BR-" + interval + "s.zip");
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
   } catch (e) {

@@ -69,6 +69,7 @@ function balloonSettings(rec, interval, temp) {
   return settings;
 }
 function balloonFiles(rec, interval, temp) {
+  if (rec.mode === "legacy") return nativeTextFiles(rec);
   const settings = balloonSettings(rec, interval, temp), simulated = settings.simulated;
   const d = call(
     8,
@@ -340,4 +341,46 @@ function segmented(rec) {
     }
   }
   return zip(files);
+}
+
+// Raw transport bytes never pass through a text decoder or a numeric formatter.
+function nativeTextFiles(rec) {
+  const stamp = new Date(rec.start + 28800000).toISOString().slice(0,19)
+    .replace("T","_").replace(/[:-]/g,"");
+  const raw = rec.raw(), rx = "Log/SerialPortRx"+stamp+"00.log";
+  const files = {
+    [rx]:raw,
+    "index.csv":archive(rec,"index"),
+    "settings.json":JSON.stringify(rec.config,null,2),
+  };
+  for (const key of ["counter","monitor"])
+    files["Monitor/br_"+key+".cfg"] = rec.config.br[key].trimEnd().replace(/\r?\n/g,"\r\n")+"\r\n\r\n";
+  let begin=0, segments=0;
+  const boundaries=[];
+  for (let i=0;i<rec.index.length;i++) {
+    const [,offset,n,part]=rec.index[i];
+    if (rec.index[i+1]?.[3]>part+1) boundaries.push(offset+n);
+    if (rec.index[i+1]?.[3]!==part) {
+      files["Log/BR_"+stamp+String(segments++).padStart(3,"0")+".log"]=raw.subarray(begin,offset+n);
+      begin=offset+n;
+    }
+  }
+  const gps=[];
+  let boundary=0;
+  for (let start=0;start<raw.length;) {
+    const lf=raw.indexOf(10,start);
+    if (boundary<boundaries.length && (lf<0 || lf>=boundaries[boundary])) { start=boundaries[boundary++];continue; }
+    if (lf<0) break;
+    if (raw[start]===36 && dec.decode(raw.subarray(start,start+6))==="$GPGGA") {
+      gps.push(dec.decode(raw.subarray(start,lf+1)).replace(/,(?=,)/g,",0"));
+    }
+    start=lf+1;
+  }
+  if (gps.length) files["Log/GPGGA_"+stamp+".log"]=gps.join("");
+  files["manifest.json"]=JSON.stringify({
+    source:rec.name,rx,segments,bytes:raw.length,derived:false,
+    time_basis:rec.config.brLive?"receive":"reconstructed",
+    gps:"Compatibility only. Empty fields filled; original checksum retained."
+  },null,2);
+  return files;
 }

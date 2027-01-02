@@ -83,6 +83,7 @@
           <div id="textPanel">
             <div class="messageBar">
               <strong>Message</strong>
+              <button id="systemMessages" aria-pressed="false">系統</button>
               <button id="holdMessages">暫停</button>
               <button id="clearMessages">清空</button>
               <button id="restoreMessages">復原</button>
@@ -161,7 +162,13 @@
       <div data-panel="文字監控">
         <article>
           <h2>Counter · 文字計數</h2><div id="brTotals" class="row"></div>
-          <h2>Monitor · 欄位換算</h2><div id="brValues"></div>
+          <div class="row"><h2>Monitor · 欄位換算</h2>
+            <label><input id="brCompare" type="checkbox">對照原版 1.03.03</label>
+          </div><div id="brValues"></div>
+          <div id="brComparison" hidden>
+            <p>原版顯示對照 · 僅供核對。補零或沿用的值不會寫入量測、趨勢或 CSV。</p>
+            <p id="brGps"></p><div id="brTable"></div>
+          </div>
           <p>顯示最新一筆，超過 4.5 秒標示過期。定位訊息請看飛行地圖。設定在「接收 → 文字設定」。</p>
         </article>
       </div>
@@ -206,7 +213,8 @@
             <option value="legacy">
               BalloonReceiver · 原生文字
             </option></select
-          ><input type="file" id="sourceFile" /><button id="import">
+          ><input type="file" id="sourceFile" />
+          <label id="tailOption" hidden><input type="checkbox" id="allowTail">採用未換行尾行（舊版匯入）</label><button id="import">
             匯入並檢視
           </button>
         </div>
@@ -230,7 +238,8 @@
       <div data-panel="文字回放">
         <article class="panel" id="brPanel">
         <h2>匯出 BalloonReceiver 文字回放包</h2>
-        <p>
+        <p id="rawHelp" hidden>原生文字直接保存全部接收位元組，包含未知標頭與未完成行。另附設定、接收索引、BR 分段和相容 GPGGA。回放請選 SerialPortRx；GPGGA 補零後不可用於科學分析。</p>
+        <p id="binaryHelp">
           從上方正在檢視的整場任務產生低頻文字。保留 RX、BR
           分段、GPGGA、回放時間索引和來源說明。模擬資料會明確標記。
         </p>
@@ -254,10 +263,9 @@
           >
           <button id="brDownload">下載文字回放包</button>
         </div>
-        <p>
+        <p id="binaryNote">
           使用解壓後的 SerialPortRx
-          檔回放。無效定位與不完整的七路電壓會略過。已匯入的舊文字請直接下載 RX
-          原始檔。
+          檔回放。無效定位與不完整的七路電壓會略過。
         </p>
       </article>
       </div>

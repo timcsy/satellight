@@ -123,6 +123,26 @@ try {
  return [hexOf(rec.raw()),rec.index,rec.originalLines,rec.rows.map(x=>[x.wall,x.v.Tin,x.brCounts])];
  })()`);
   assert.deepEqual(imported, expected);
+  const roundTrip = await run(async () => {
+    const files = balloonFiles(liveRun);
+    const key = await indexedImport(
+      Object.entries(files).map(
+        ([name, bytes]) => new File([bytes], name.split("/").at(-1)),
+      ),
+    );
+    const rec = await restore(key);
+    const parts = Object.keys(files)
+      .filter((k) => k.startsWith("Log/BR_"))
+      .sort();
+    return [
+      hexOf(rec.raw()),
+      rec.index,
+      rec.originalLines,
+      hexOf(join(...parts.map((k) => files[k]))),
+      parts.length,
+    ];
+  });
+  assert.deepEqual(roundTrip, [...expected.slice(0, 3), expected[0], 2]);
   await p.reload();
   await wait("init");
   assert.deepEqual(await evidence(), expected);

@@ -625,3 +625,36 @@ NA、GGA／RMC、校驗失敗、前綴順序、大小寫、倍率、偏移、30 
 Next.js 正式建置、模擬 COM、五種視窗、離線課堂包、18 組文字轉換、1800 筆 FOR、
 366 組傳輸比較、84 個檔案逐位元組比對及本機 PostgreSQL 既有測試均通過。
 未連實體 Teensy、E220、遠端 Neon 或執行 Windows EXE。
+
+## Windows 1.03.03 與新版文字接收交叉比對
+
+私有 Windows CI 的 [標準與混合資料](https://github.com/timcsy/satellight-windows-lab/actions/runs/53298843482)
+及 [缺欄與 LF](https://github.com/timcsy/satellight-windows-lab/actions/runs/53299112010)
+均通過。原版 EXE SHA-256 為 297aaa1d6ae812f06b1f5d604bed528dc24187b499599db3bbc77fc36d7df265。
+以原版 Data From File 回放，另在本機 Chrome 注入同一 input.bin 與兩份設定檔。
+本機保留兩次 CI 的 evidence 於同層 BalloonReceiver-Research/verification。建置後可重跑如下。
+
+```sh
+d=../BalloonReceiver-Research/verification
+node tests/windows-replay.mjs "$d"/windows-53298843482/{1,5,mixed} "$d"/windows-53299112010/{edges,lf}
+```
+
+| 輸入 | 完整行 | Counter | Monitor | BR 位元組 | GPGGA 位元組 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 秒 | 5403 | 3 | 8 | 221174 | 127522 |
+| 5 秒 | 1083 | 3 | 8 | 44332 | 25560 |
+| 混合 | 13 | 6 | 12 | 266 | 68 |
+| 缺欄 | 18 | 6 | 15 | 336 | 68 |
+| LF 與尾行 | 6 | 6 | 12 | 144 | 67 |
+
+24 格計數與 55 格監控為各次回放最後的可見控制項，含未收到的空白格。比對原版對照值、
+GPS UTC 和高度通過。五組 BR 與 GPGGA 逐位元組一致。原版三組探針的 Message ListBox
+都僅有校名與版本。新版提供系統與逐筆切換，逐筆資料另與輸入逐行比對。
+最初空計數與 0 不符，並發現空單位不顯示、NA 和空欄補零、缺欄可能保留前值。
+原版錯誤校驗 GGA 仍顯示高度。只在對照區呈現舊行為，學生可辨認缺測與有效零值。
+未結行尾筆預設只保留 RX，舊版寬鬆匯入可選。新增 Raw Log 包，含原始 RX、分段、設定與索引。
+
+首次 UI 測試因事件綁定早於 DOM 輔助函式初始化失敗，移入 setupBR 後重測通過。
+Chrome 模擬串口、ZIP 往返、五尺寸、文字轉換、離線課堂版均通過。
+檔案模式未產生原廠 SerialPortRx，本站 RX 與 input.bin 逐位元組相同。
+未驗證原廠 COM、時間輪替、地圖幾何、非 ASCII 原廠設定往返或所有可能的輸入。
