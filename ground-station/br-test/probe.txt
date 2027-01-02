@@ -1,7 +1,0 @@
-$Temp,25.5,
-$RGBC,101,202,303,606,
-$RGBCx,11,,33,44,
-$rgbc,1,2,3,4,
-$UNKNOWN,42,
-$SAT,QUJDRA==,
-partial

@@ -20,7 +20,7 @@
 
 ## 產生下一屆的回放教材
 
-在任務檔案下載[BalloonReceiver 文字回放包](br-test/export.md)。
+在任務檔案下載[BalloonReceiver 文字回放包](balloonreceiver-export.md)。
 可選每 1、2、5、10、30 或 60 秒一組。只在匯出時轉為文字，串口仍接收二進位。
 
 原版可直接用 Map 的 Data From File 快速回放 RX 檔，操作詳見上方連結。
@@ -73,5 +73,5 @@ python3 -B verify_ui.py
 
 介面測試使用已安裝的 Chrome、工作坊九張底圖與暫存任務目錄。
 [驗收表](requirements.md)列出證據與待測範圍。
-[通訊草案](../protocol/binary-format.md)與[舊版分析](br-test/analysis.md)供對照。
+[通訊草案](../protocol/binary-format.md)與[舊版分析](../../BalloonReceiver-Research/analysis.md)供對照。
 學生原型 frontend 不受此教師版服務影響。

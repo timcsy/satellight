@@ -14,7 +14,7 @@
 
 ### 2027-01-01 UTC+8 跨屆回放教材
 
-依需求保留高解析度二進位，同步提供[低頻文字衍生檔](../ground-station/br-test/export.md)。
+依需求保留高解析度二進位，同步提供[低頻文字衍生檔](../ground-station/balloonreceiver-export.md)。
 核對講義 K17–18、原始 Monitor 設定、GetLocalTime、RX 編號及 BR 分段序號。
 本機模擬 30 分鐘產生 1 秒 1801 組及 5 秒 361 組，各 11 份 BR 分段。
 26 項 Python 測試、工作坊及測試底圖兩輪 Chrome 操作、下載及獨立回放檢查通過。
@@ -187,9 +187,9 @@ Python 串流核心以合成資料通過三組單元測試，未接硬體。已�
 
 ### BalloonReceiver 解析流程（日期待確認）
 
-- [BalloonReceiver 靜態分析與測試資料](../ground-station/br-test/README.md)確認 LF 讀行、逗號比對及倍率與偏移運算。待以虛擬串口驗證 $RGBC 顯示及未知行寫入。
+- [BalloonReceiver 靜態分析與測試資料](../../BalloonReceiver-Research/README.md)確認 LF 讀行、逗號比對及倍率與偏移運算。待以虛擬串口驗證 $RGBC 顯示及未知行寫入。
 
-- 追查 1.03.03 接收路徑。標頭採大小寫敏感的前綴比對。RX 與 BR 解析前寫入，開檔共享值為零，BR 另有 500 KiB 與 180 秒輪替。即時追讀方案需重新評估。詳見[證據與限制](../ground-station/br-test/analysis.md)。
+- 追查 1.03.03 接收路徑。標頭採大小寫敏感的前綴比對。RX 與 BR 解析前寫入，開檔共享值為零，BR 另有 500 KiB 與 180 秒輪替。即時追讀方案需重新評估。詳見[證據與限制](../../BalloonReceiver-Research/analysis.md)。
 - 以合成資料驗證 check_log.py 的一致、差異與讀取失敗結果。尚無 Windows 實測。
 
 ### Mac 工作區接收端盤點（日期待確認）
@@ -564,3 +564,7 @@ IMU 或姿態。無效定位不輸出，實測 ADC 必須齊備七路校正。�
 桌機共用側欄與固定監看，地圖新增夜間與原色切換。夜間底圖初測因重複套用濾鏡而全白，修正後以像素明暗差及實際截圖覆核。科學頁比較五面 RGB，共同刻度，保留數值與品質。電力頁近 60 筆小圖分通道縮放，缺口不接線。學生仍可親手選訊源、比較文字、設定欄位、辨認缺測並下載原始 RX。沒有更動傳輸、量測、校正或保存規則。
 
 Chrome 離線模擬在 1280×720 測六頁與次分頁，五種尺寸驗飛行頁文字與二進位顯示，含 320×640。長表單與歷史資料仍可在面板內捲動。原生 Rust 測試、boundary、reference、mission、duplex、classroom、text-view、mission-browser 通過。366 組傳輸對照無差異，84 個參考檔一致，18 組投影與 1800 筆 FOR 通過。實際截圖保存在本機 dist/check。未驗證戶外螢幕、電台或 Windows EXE。
+
+### 研究資料移出教師工作樹
+
+將原研究資料逐檔比對後移至同層 BalloonReceiver-Research，另保存暫存腳本和驗證附件。a475e91 的 ground-station/br-test 可供追溯，歷史快照保留原有路徑。新目錄不隨 Git 複製，跨目錄連結以本機並排放置為前提。驗證 108 位元組樣本、回放 ZIP 完整性及研究文件連結。學生原有文字轉換、比對操作與地面站程式未更動。
