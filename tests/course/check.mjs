@@ -17,9 +17,9 @@ try {
   if(list.length) assert.equal(list.length,25);
   else assert(process.argv.includes("--public"));
   let passed=0,empty=0;
-  for(const file of [...list,"extra"]){
+  for(const mode of ["2","3"]) for(const file of [...list,"extra"]){
     const text=file==="extra"?run(dir+file):fs.readFileSync(dir+file);
-    const binary=file==="extra"?run(dir+file,["1"]):fs.readFileSync(dir+file.replace(/0$/,"2"));
+    const binary=file==="extra"?run(dir+file,mode==="3"?["1","group"]:["1"]):fs.readFileSync(dir+file.replace(/0$/,mode));
     if(!text.length){ assert(!binary.length);empty++;continue; }
     const result=await p.evaluate(async bytes=>{
       state.paused=true;
@@ -50,6 +50,7 @@ try {
     if(file.includes("UnitE_01")) assert.equal(values.ADC0,530);
     if(file.includes("UnitD_02")) assert.equal(values.Tin,26.31);
     if(file==="extra"){
+      assert.equal(values.ADC0,530);assert.equal(values.ADC1,531);
       assert.equal(values.Vbatt,7.12);assert.equal(values.longitude,120.21);assert.equal(trail,2);
       assert.match(feed,/未知/);assert.equal(stats.unknown||0,0);
       await p.screenshot({path:"dist/check/course-binary.png"});

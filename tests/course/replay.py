@@ -16,7 +16,7 @@ for path in sorted(root.glob('Unit */*/*.ino')):
         source=source.replace('// TODO: forward','RF_UART.println(latest); // forward')
     if 'PingPong' in path.stem:
         source=source.replace('// TODO: if cmd','if (!strcmp(cmd,"PING")) RF_UART.println("PONG"); // if cmd')
-    for mode in range(3):
+    for mode in range(4):
         ns='case'+str(len(runs))
         port='RF_UART' if j else 'Serial'
         code=source.replace(port+'.print','Telemetry.print') if mode else source
@@ -25,6 +25,7 @@ for path in sorted(root.glob('Unit */*/*.ino')):
         runs.append('''{
   UART &dst=%s; tick=1000;Serial.tx.clear();Serial2.tx.clear();
   assert(Telemetry.begin(dst,%d));
+  if(%d) assert(Telemetry.groupLines());
   %s::setup();
   Serial2.rx="PING\\r\\n";
   for(int i=0;i<6;i++){
@@ -34,8 +35,8 @@ for path in sorted(root.glob('Unit */*/*.ino')):
   assert(Telemetry.flush() && !Telemetry.errors());
   FILE *f=fopen("%s/%s.%d","wb");assert(f);
   fwrite(dst.tx.data(),1,dst.tx.size(),f);fclose(f);
-}'''%(target,int(mode==2),ns,ns,out,path.stem,mode))
-assert len(runs)==75,len(runs)
+}'''%(target,int(mode>=2),int(mode==3),ns,ns,out,path.stem,mode))
+assert len(runs)==100,len(runs)
 with tempfile.TemporaryDirectory() as tmp:
     src=Path(tmp)/'run.cpp'
     src.write_text('\n'.join(parts+['int main(){']+runs+['}']))
@@ -43,4 +44,4 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run([tmp+'/test'],check=True)
 for p in sorted(out.glob('*.0')):
     assert p.read_bytes()==p.with_suffix('.1').read_bytes(),p
-    print(p.stem,len(p.read_bytes()),p.with_suffix('.2').stat().st_size)
+    print(p.stem,len(p.read_bytes()),p.with_suffix('.2').stat().st_size,p.with_suffix('.3').stat().st_size)

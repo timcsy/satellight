@@ -716,3 +716,8 @@ windows-replay 五組既有證據通過。390px 初測發現飛行頁網格規�
 
 測試發現模擬器未知封包 250 與新版合法類型衝突，239 也已用於事件，改用 127。既有 Windows 五組資料僅本機檔案重播，未連實體 COM。
 改為 127 後 mission-browser 重測通過，含未知封包、三種 Message、Web Serial 模擬、IndexedDB 與匯出。boundary、reference、mission、text-view、balloon、portable、classroom（含 FOR）、messages、duplex 與公開合成案例皆通過。
+
+### 多行合併與逐行量測（本機）
+SateLink 1568ec9。原先每筆原文附加 23 B，學生可選 groupLines，每輪完成時 poll。保留組字、欄位與行尾。任務站逐行映射，避免漏讀第二個 ADC。共用首行開始列印時間，無法推斷實際採樣時間。丟一包會損失多行，重要資料維持逐行並另存飛行原始紀錄。
+
+重跑 tests/course/replay.py 和 tests/course/check.mjs。25 份程式各跑原始、文字、逐行二進位、合併二進位。兩種二進位模式各 21 份有輸出逐位元組一致，4 份靜默，另加混合案例核對兩個 ADC。逐行 257 包 11750 B，合併 129 包 8860 B，原文字 6430 B。模擬時鐘不計算列印耗時，實機跨毫秒可能減少合併。課堂 ZIP、FOR、Message、BalloonReceiver 回歸通過。主機五輪中位數 ns/行，文字 126.44 → 136.18（波動大），二進位溫度 81.49 → 81.10，Auto Schema 242.62 → 240.45，GGA 497.54 → 377.04。未安裝工具鏈，未測 Teensy。

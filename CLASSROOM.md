@@ -49,3 +49,11 @@ Telemetry.println(latest);
 旗標 0 選「BalloonReceiver 原生文字」，改成 1 重新上傳後選「SateLink 二進位」。
 在 Message → 接收原文核對行尾、名稱與欄位。未知格式保留原文，不自行推測座標。
 二進位可「下載課堂原文」，另存 RX 才能保留實際收到的封包。
+
+### 選用多行合併
+
+同一輪要印出多行 ADC 或 IMU 時，可在 Telemetry.begin 後呼叫一次
+`Telemetry.groupLines();`。每輪印完立即呼叫 `Telemetry.poll();`，放在 delay 前。
+只合併同一毫秒開始的普通文字行，沿用第一行開始寫入時的時間。
+停機前呼叫 `Telemetry.flush();`。若遺失一個封包，裡面所有行都會遺失。
+即時回應與重要事件建議維持預設逐行送出。文字模式照常輸出。

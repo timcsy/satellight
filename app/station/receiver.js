@@ -303,8 +303,11 @@ function observed(r, t, f) {
       if (line.endsWith("\n")) {
         const context=(r.course ||= new Map());
         if(!context.has(id)) context.set(id,{});
-        const values=courseValues(line.replace(/\r?\n$/,""),context.get(id));
-        if (values) measure(r,t,values);
+        for(const row of line.split(/\r?\n/)) {
+          if(!row) continue;
+          const values=courseValues(row,context.get(id));
+          if (values) measure(r,t,values);
+        }
       }
     }
     if(!r.messages) r.messages=[];

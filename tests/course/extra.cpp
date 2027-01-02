@@ -1,6 +1,9 @@
 #include "boards.h"
 int main(int argc,char**) {
   assert(Telemetry.begin(Serial,argc>1));
+  if(argc>2) assert(Telemetry.groupLines());
+  Telemetry.println("CH0 raw= 530 Vadc=0.647V Vin=1.094V");
+  Telemetry.println("CH1 raw= 531 Vadc=0.648V Vin=1.433V");
   Telemetry.println("$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47");
   tick+=100;
   Telemetry.print("$ADC,");Telemetry.print(5.25,2);Telemetry.print(",");Telemetry.println(7.1,1);
