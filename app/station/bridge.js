@@ -80,8 +80,8 @@ function gpsLine(s) {
     longitude: coord(f[j + 2], f[j + 3], "E", "W", 180),
     utc_time: f[1].slice(0, 6).match(/../g).join(":"),
     altitude_msl_m: r || !f[9] ? null : +f[9],
-    satellites: r ? null : +f[7],
-    hdop: r ? null : +f[8],
+    satellites: r || !f[7] ? null : +f[7],
+    hdop: r || !f[8] ? null : +f[8],
   };
 }
 function reply(obj, status = 200) {

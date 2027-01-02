@@ -51,6 +51,7 @@ for (const [page, js] of Object.entries({
     bridge,
     store,
     read("archive.js"),
+    read("balloon.js"),
     read("receiver.js"),
     read("controller.js"),
     read("app.js"),

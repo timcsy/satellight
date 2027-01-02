@@ -228,7 +228,7 @@ function renderMessages() {
   const start = Math.max(messageCut, stop - 200);
   let lines, label;
   if (legacy) {
-    label = "匯入原文";
+    label = rec.config.brLive ? "COM 原文" : "匯入原文";
     lines = (rec.originalLines || []).slice(start, stop);
   } else if (converted) {
     label = "轉換文字 · 每 " + textStep() + " 秒";

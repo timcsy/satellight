@@ -218,7 +218,7 @@ function update() {
     (sim
       ? "模擬資料"
       : data.session?.endsWith("legacy")
-        ? "舊文字 · 重建時間"
+        ? (data.config.brLive ? "文字 COM · 接收時間" : "舊文字 · 重建時間")
         : data.session?.endsWith("binary")
           ? "二進位檔 · 重建時間"
           : data.session?.endsWith("indexed")
@@ -286,7 +286,7 @@ function update() {
       s.full ? "接收緩衝曾滿 " + s.full + " 次，請核對序號" : "",
       s.backlog >= s.threshold ? "串口積壓 " + s.backlog + " B" : "",
       r.t && (!r.rx || r.rx_age > 4.5) ? "收訊中斷" : "",
-      nofix ? "無有效定位，保留最後位置" : "",
+      nofix && (v.fix != null || !isLegacy()) ? "無有效定位，保留最後位置" : "",
       !textMode && !isLegacy() && stale("Tout") ? "外溫未更新" : "",
       v.TopQuality & 2 ? "頂面光感飽和" : "",
     ].filter(Boolean);
@@ -342,6 +342,17 @@ function update() {
       "",
       !!(r.stats?.gap || r.stats?.crc),
     );
+  if (isLegacy()) {
+    const unknown = r.stats?.unknown || 0, bad = r.stats?.malformed || 0;
+    $("linkBrief").textContent = (r.total || 0)+" 行　未知 "+unknown+"　格式錯誤 "+bad;
+    $("signalData").innerHTML = lines({
+      已讀文字行:r.total || 0, 未登錄標頭:unknown, 格式錯誤:bad,
+      接收時間:data.config.brLive ? "實際接收" : "重建",
+      傳輸格式:"文字 · LF", 封包CRC:"不適用"
+    });
+    $("packetStats").innerHTML = tile("已讀文字行",r.total || 0,"行") +
+      tile("未登錄 / 格式錯誤",unknown+" / "+bad,"",!!(unknown || bad));
+  }
   $("fix").innerHTML = lines({
     定位品質: nofix ? "失鎖" : v.fix_quality,
     "最後有效 UTC":
@@ -464,7 +475,7 @@ function update() {
     }
   let stats = r.stats || {};
   $("quality").innerHTML =
-    Object.entries({
+    Object.entries(isLegacy() ? {unknown:"未登錄標頭", malformed:"格式錯誤"} : {
       gap: "序號缺口",
       duplicate: "重複",
       late: "晚到",
@@ -490,7 +501,9 @@ function update() {
         tile("ARQ 回報", s.arq.reports, "次") +
         tile("ARQ 過期清單", s.arq.expired, "頁", !!s.arq.expired)
       : "");
-  $("counts").innerHTML =
+  renderBR();
+  $("counter").hidden = !!isLegacy();
+  $("counts").innerHTML = isLegacy() ? $("brTotals").innerHTML :
     ((session ? data.config : cfg)?.counters || [])
       .map(
         (c, i) =>
@@ -578,7 +591,8 @@ function update() {
   $("pause").textContent = s.paused ? "繼續" : "暫停";
   $("scene").value = s.scene;
   $("speed").value = s.speed;
-  let keys = Object.keys(v).filter((k) => typeof v[k] === "number");
+  const br = cache.get(data.session)?.br;
+  let keys = Object.keys(v).filter((k) => typeof v[k] === "number" || (br && k.startsWith("monitor.")));
   if (
     $("channel").dataset.revision !== data.session + "-" + r.revision ||
     keys.join() != Array.from($("channel").options, (o) => o.value).join()
@@ -589,13 +603,16 @@ function update() {
       Object.fromEntries(
         keys.map((k) => [
           k,
-          k.startsWith("custom.")
+          k.startsWith("monitor.")
+            ? br?.fields[+k.slice(8)]?.title || k
+            : k.startsWith("custom.")
             ? (session ? data.config : cfg).fields[+k.slice(7)]?.label || k
             : {
                 altitude_msl_m: "海拔高度 (m)",
                 Vbatt: "電池電壓 (V)",
                 Tout: "外部溫度 (°C)",
                 Tin: "內部溫度 (°C)",
+                sequence: "Unit J 序號",
               }[k] || k,
         ]),
       ),
@@ -924,6 +941,7 @@ function custom() {
   $("custom").innerHTML = out;
 }
 function setup() {
+  setupBR();
   for (let k of ["baud", "limit", "seconds"]) $(k).value = cfg[k];
   $("calibration").innerHTML = [
     "VepsG",
@@ -1041,6 +1059,7 @@ function save() {
         return scale === "" ? null : [+scale, +bias];
       }),
       port: "",
+      serialFormat: $("serialFormat").value,
       baud: +$("baud").value,
       limit: +$("limit").value,
       seconds: +$("seconds").value,
@@ -1055,7 +1074,10 @@ $("connect").onclick = async () => {
   $("connect").disabled = true;
   try {
     const device = await choosePort($("ports").value);
-    if (await save()) await control({ mode: "serial", device });
+    if (await save() && await control({ mode: "serial", device }) && cfg.serialFormat==="text") {
+      show("flight");
+      selectPane("lines");
+    }
   } catch (e) {
     toast(e.name === "NotFoundError" ? "已取消選擇，原任務繼續" : e.message);
   } finally {

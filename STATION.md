@@ -15,7 +15,26 @@
 2. 保留「由瀏覽器選擇 COM 埠」，按「連線並錄製」，在系統選擇器確認裝置。取消會保留原任務。
 3. 已授權清單中的裝置編號只在目前頁面有效，和 Windows COM 編號無關。裝置移除後重新選擇。
 4. 預設只聽取資料。確認封包有增加，再用「檔案」保存原始 RX 與接收索引。搬移網站前也請先匯出。
-   本站解析任務二進位封包，任意純文字與通用 AutoMessage 請用課堂包的 SateLink.html。
+   本站可選任務二進位或 BalloonReceiver 原生文字。通用 AutoMessage 二進位請用課堂包的 SateLink.html。
+
+## 直接使用 Unit J 與 BalloonReceiver
+
+1. 在「接收 → 接收來源」選「BalloonReceiver 原生文字」。地面板 9600、Teensy USB 115200，均為 8N1。
+   按「連線並錄製」選擇裝置。此模式不開啟寫入端，不回傳 E7/E9。
+2. 「飛行 → 訊息」顯示原文。「診斷 → 文字監控」同時顯示 Counter 和 Monitor。
+   UnitJ_02 的 SECEP,1,Hello World 可核對序號。UnitJ_03 的 SECEP,2,TEMP,26.31 可核對第四欄。
+   NA、空欄、無效數值和缺欄顯示缺值。定位專用 GGA/RMC 顯示在地圖，有校驗碼時檢查校驗。
+3. 「接收 → 文字設定」可讀取 br_counter.cfg、br_monitor.cfg（UTF-8 或 Big5），亦可直接編輯。
+   只選一份會保留另一份草稿。先檢查再按「套用設定」，下次開啟文字任務生效。可下載 UTF-8 設定 ZIP。
+   原廠兩檔不含 SECEP，回到 Unit J 時請按「填入課堂預設」並套用。
+4. 設定以分號開頭表示註解，!SPACE 分組。先登錄 Counter 再登錄 Monitor。
+   按大小寫和順序比對第一個相符前綴，長標頭應在前。上限 30 個標頭、每標頭 30 個監控欄位。
+   Monitor 獨有的標頭不產生可見計數。例：Counter 填 $LAB,，Monitor 填 $LAB,2,0.1,-5,C,Probe,3,。
+   傳入 $LAB,250 時，標頭算第 1 欄，第 2 欄乘 0.1 再減 5，顯示 20.0000 C。最後一欄 2–4 控制寬度。
+5. 文字 COM 以 LF 結行，支援 CRLF。行時間取收到 LF 的批次時間，同批可同時。非空行才列入計數。
+   單行超過 8192 bytes 或斷線前未結行只留在 RX。重連後分段號跳號，避免回放誤接斷行。
+   保存完整接收分段 ZIP，解壓後從「檔案 → 匯入」選資料夾，可復原設定、原文及接收時間。
+   單獨匯入文字檔則接受未換行尾行，以 0.25 秒重建時間。原始 RX 和顯示文字的用途不同。
 
 ## 任務操作
 
@@ -66,6 +85,7 @@ node tests/reference.mjs
 node tests/mission.mjs
 node tests/duplex.mjs
 node tests/mission-browser.mjs
+node tests/balloon.mjs
 ~~~
 
 瀏覽器驗收需要 Playwright 與 Chromium。dist/Satellight-Offline.zip 依建置參數包含本機底圖，

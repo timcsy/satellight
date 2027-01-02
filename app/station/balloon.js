@@ -1,0 +1,312 @@
+// Keep the source settings with each text recording. Compile in Counter order,
+// then register Monitor-only prefixes without creating visible counters.
+const courseBR = {
+  counter:
+    [
+      "$GPGGA",
+      "!SPACE",
+      "$ADC",
+      "!SPACE",
+      "$Temp",
+      "SECEP",
+      "$GNGGA",
+      "$GPRMC",
+      "$GNRMC",
+    ].join(",\r\n") + ",\r\n",
+  monitor:
+    [
+      "$Temp,2,1,0,C,Temperature,3,",
+      "!SPACE,",
+      ...powerNames.map(
+        (name, i) => "$ADC," + (i + 2) + ",1,0,V," + name + ",3,",
+      ),
+      "!SPACE,",
+      "SECEP,2,1,0,,Sequence,3,",
+      "SECEP,4,1,0,C,Unit J Temperature,3,",
+    ].join("\r\n") + "\r\n",
+};
+let brSettings = courseBR;
+try {
+  const saved = JSON.parse(localStorage.getItem("br-settings"));
+  if (saved) {
+    compileBR(saved);
+    brSettings = saved;
+  }
+} catch {}
+
+function compileBR(settings) {
+  const headers = [],
+    counters = [],
+    fields = [];
+  for (const key of ["counter", "monitor"]) {
+    const src = settings[key];
+    if (typeof src !== "string" || src.length > 24000)
+      throw Error(key + " 設定長度錯誤");
+    for (const [i, raw] of src.split(/\r\n?|\n/).entries()) {
+      const line = raw.trim();
+      if (!line || line.startsWith(";")) continue;
+      const parts = line.split(",").map((s) => s.trim());
+      if (parts.at(-1) === "") parts.pop();
+      const [name, col, a, b, unit, title, x] = parts;
+      const fail = (reason) => {
+        throw Error("br_" + key + ".cfg 第 " + (i + 1) + " 行 · " + reason);
+      };
+      if (name === "!SPACE") {
+        if (key === "monitor") fields.push(null);
+        else counters.push(null);
+        continue;
+      }
+      if (!name || name.length > 128 || name.includes("\0")) fail("標頭錯誤");
+      let h = headers.find((item) => name.startsWith(item.name));
+      if (!h) {
+        if (headers.length >= 30) fail("最多 30 個標頭");
+        h = { name, fields: [] };
+        headers.push(h);
+      }
+      if (key === "counter") {
+        if (parts.length !== 1) fail("每行只填一個標頭");
+        if (h.counter == null) {
+          h.counter = counters.length;
+          counters.push(name);
+        }
+        continue;
+      }
+      if (
+        parts.length !== 7 ||
+        !title ||
+        !Number.isInteger(+col) ||
+        +col < 1 ||
+        +col > 30 ||
+        !a ||
+        !b ||
+        !Number.isFinite(+a) ||
+        !Number.isFinite(+b) ||
+        !/^[234]$/.test(x)
+      )
+        fail("需標頭、欄號 1–30、倍率、偏移、單位、標題及版面 2–4");
+      if (h.fields.length >= 30) fail("每個標頭最多 30 個欄位");
+      const field = {
+        key: "monitor." + fields.length,
+        col: +col - 1,
+        a: +a,
+        b: +b,
+        unit,
+        title,
+        x: +x,
+      };
+      h.fields.push(field);
+      fields.push(field);
+    }
+  }
+  if (
+    counters.length + fields.length > 1200 ||
+    JSON.stringify(settings).length > 48000
+  )
+    throw Error("設定或排版項目過多");
+  return { headers, counters, fields };
+}
+function brNumber(token) {
+  const s = token?.trim();
+  return s &&
+    /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(s) &&
+    Number.isFinite(+s)
+    ? +s
+    : null;
+}
+function brLine(rec, line, time) {
+  const t = rec.config.brLive
+    ? time
+    : rec.start / 1000 + (rec.total || 0) * 0.25;
+  (rec.originalLines ||= []).push(line);
+  rec.total = rec.originalLines.length;
+  const tokens = line.split(","),
+    tag = tokens[0];
+  const h = rec.br.headers.find((item) => line.startsWith(item.name));
+  const gps = /^\$G[PN](GGA|RMC)$/.test(tag);
+  const values = {};
+  let kind = 255;
+  if (h?.counter != null) rec.brCounts[h.counter]++;
+  if (!h) rec.stats.unknown = (rec.stats.unknown || 0) + 1;
+  if (!gps && h)
+    for (const f of h.fields) {
+      const raw = brNumber(tokens[f.col]);
+      const value = raw === null ? null : raw * f.a + f.b;
+      values[f.key] = Number.isFinite(value) ? value : null;
+    }
+  if (gps) {
+    kind = 32;
+    let fix;
+    try {
+      fix = gpsLine(line);
+      if (
+        fix &&
+        Object.values(fix).some(
+          (x) => typeof x === "number" && !Number.isFinite(x),
+        )
+      )
+        fix = null;
+    } catch {}
+    if (!fix) {
+      rec.stats.malformed = (rec.stats.malformed || 0) + 1;
+      log(rec, "文字錯誤", "第 " + rec.total + " 行 · GNSS");
+    }
+    Object.assign(values, fix || { fix: 0 });
+  } else if (tag === "$Temp" || (tag === "SECEP" && tokens[2] === "TEMP")) {
+    kind = 35;
+    values.Tin = brNumber(tokens[tag === "$Temp" ? 1 : 3]);
+  } else if (tag === "$ADC") {
+    kind = 64;
+    powerNames.forEach((key, i) => (values[key] = brNumber(tokens[i + 1])));
+  }
+  if (tag === "SECEP") values.sequence = brNumber(tokens[1]);
+  if (
+    kind === 35 &&
+    values.Tin === null &&
+    tokens[tag === "$Temp" ? 1 : 3] !== "NA"
+  ) {
+    rec.stats.malformed = (rec.stats.malformed || 0) + 1;
+    log(rec, "文字錯誤", "第 " + rec.total + " 行 · 溫度缺值或無效");
+  }
+  measure(rec, t, values);
+  rec.types[kind] = (rec.types[kind] || 0) + 1;
+  snapshot(rec, t, t, true);
+  Object.assign(rec.rows.at(-1), {
+    brCounts: rec.brCounts.slice(),
+    updated: Object.keys(values),
+  });
+}
+function readBR(rec, bytes, time) {
+  // LF completes a record. Decode only after framing so split UTF-8 is safe.
+  const live = rec.config.brLive;
+  const pending = (rec.pending ||= []);
+  for (let i = 0; i < bytes.length || (!live && i === bytes.length); i++) {
+    const byte = bytes[i] ?? 10;
+    if (byte === 10) {
+      if (pending.at(-1) === 13) pending.pop();
+      if (!rec.discard && pending.length)
+        brLine(rec, dec.decode(Uint8Array.from(pending)), time);
+      pending.length = 0;
+      rec.discard = false;
+    } else if (!rec.discard) {
+      if (pending.length < 8192) pending.push(byte);
+      else {
+        rec.discard = true;
+        log(rec, "文字錯誤", "行長超過 8192 B，原始 RX 已保留");
+        rec.stats.malformed = (rec.stats.malformed || 0) + 1;
+      }
+    }
+  }
+}
+
+function setupBR() {
+  $("serialFormat").value = cfg.serialFormat || "binary";
+  $("serialFormat").onchange = () => {
+    const text = $("serialFormat").value === "text";
+    $("duplex").disabled = text;
+    if (text) $("duplex").checked = false;
+    $("brHelp").hidden = !text;
+  };
+  $("serialFormat").onchange();
+  const fill = (settings) => {
+    $("brCounter").value = settings.counter;
+    $("brMonitor").value = settings.monitor;
+  };
+  const draft = () => ({
+    counter: $("brCounter").value,
+    monitor: $("brMonitor").value,
+  });
+  const result = (msg) => ($("brResult").textContent = msg);
+  fill(brSettings);
+  $("brDefault").onclick = () => {
+    fill(courseBR);
+    result("課堂預設待套用");
+  };
+  $("brFiles").onchange = async (e) => {
+    try {
+      const next = draft();
+      for (const file of e.target.files) {
+        const key = /^br_(monitor|counter)\.cfg$/i
+          .exec(file.name)?.[1]
+          ?.toLowerCase();
+        if (!key || file.size > 65536)
+          throw Error(
+            "請選擇 br_counter.cfg 或 br_monitor.cfg，單檔上限 64 KiB",
+          );
+        const bytes = await file.arrayBuffer();
+        try {
+          next[key] = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+        } catch {
+          next[key] = new TextDecoder("big5", { fatal: true }).decode(bytes);
+        }
+      }
+      fill(next);
+      compileBR(next);
+      result("已載入，請檢查後套用");
+    } catch (err) {
+      result(err.message);
+    } finally {
+      e.target.value = "";
+    }
+  };
+  $("brSave").onclick = () => {
+    try {
+      const next = draft(),
+        parsed = compileBR(next);
+      localStorage.setItem("br-settings", JSON.stringify(next));
+      brSettings = next;
+      result(
+        "已套用 · " +
+          parsed.counters.filter(Boolean).length +
+          " 個計數器 · " +
+          parsed.fields.filter(Boolean).length +
+          " 個欄位",
+      );
+    } catch (err) {
+      result(err.message);
+    }
+  };
+  $("brExport").onclick = () =>
+    sendFile(
+      "Monitor.zip",
+      zip(
+        Object.fromEntries(
+          Object.entries(brSettings).map(([key, value]) => [
+            "br_" + key + ".cfg",
+            value.trimEnd().replace(/\r?\n/g, "\r\n") + "\r\n\r\n",
+          ]),
+        ),
+      ),
+    );
+}
+function renderBR() {
+  const br = cache.get(data.session)?.br;
+  $("brTotals").innerHTML = br
+    ? br.counters
+        .map((name, i) =>
+          name
+            ? "<span>" + esc(name) + " · " + (r.brCounts?.[i] || 0) + "</span>"
+            : "<i></i>",
+        )
+        .join("") +
+      "<span>未知 · " +
+      (r.stats?.unknown || 0) +
+      "</span>"
+    : "請連線原生文字 COM 或匯入文字檔";
+  $("brValues").innerHTML = br
+    ? br.fields
+        .map((f) => {
+          if (!f) return "<i></i>";
+          const old = Number.isFinite(v[f.key]) && stale(f.key);
+          return tile(
+            f.title + (old ? " · 過期" : ""),
+            num(v[f.key], 4),
+            f.unit,
+            old,
+          ).replace(
+            'class="tile"',
+            'class="tile" style="grid-column:span ' + f.x + '"',
+          );
+        })
+        .join("")
+    : "";
+}

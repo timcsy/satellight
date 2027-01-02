@@ -289,7 +289,7 @@ function archive(rec, kind) {
       return csv([
         ["unix", "utc", "lat", "lon", "msl", "fix", "satellites", "hdop"],
         ...a
-          .filter((r) => r.ts.fix === r.t)
+          .filter((r) => r.updated ? r.updated.includes("fix") : r.ts.fix === r.t)
           .map(({ v, wall }) => [
             wall,
             v.utc ?? v.utc_time,
@@ -312,7 +312,7 @@ function archive(rec, kind) {
         ["unix", "channel", "value", "received"],
         ...a.flatMap((r) =>
           Object.keys(r.v)
-            .filter((k) => r.ts[k] === r.t)
+            .filter((k) => r.updated ? r.updated.includes(k) : r.ts[k] === r.t)
             .map((k) => [r.wall, k, r.v[k], r.ts[k]]),
         ),
       ]);

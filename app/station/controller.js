@@ -77,7 +77,7 @@ async function api(path, q) {
       );
     }
     if (q.mode) await start(q.mode, q.device);
-    if (q.recover) await start(liveRun.mode);
+    if (q.recover) await start(liveRun.config.brLive ? "serial" : liveRun.mode);
     for (const key of ["scene", "speed", "paused"])
       if (Object.hasOwn(q, key)) state[key] = q[key];
     if (q.step) {
@@ -198,7 +198,7 @@ document.getElementById("fileActions").onclick = async (e) => {
     key +
       "-" +
       kind +
-      (["raw", "reconstructed"].includes(kind) ? ".bin" : ".csv"),
+      (kind==="raw" && rec.mode==="legacy" ? ".txt" : ["raw", "reconstructed"].includes(kind) ? ".bin" : ".csv"),
     archive(rec, kind),
   );
 };
@@ -261,7 +261,13 @@ async function indexedImport(files) {
     saved = entry("config.json") || entry("settings.json");
   cfg.calibration = Array(7).fill(null);
   if (saved) {
-    const cal = JSON.parse(await saved.text()).calibration;
+    const settings = JSON.parse(await saved.text());
+    if (settings.br) {
+      compileBR(settings.br);
+      cfg.br = settings.br;
+      cfg.brLive = settings.brLive===true;
+    }
+    const cal = settings.calibration;
     if (
       cal?.length === 7 &&
       Array.isArray(cal) &&
@@ -273,15 +279,13 @@ async function indexedImport(files) {
     )
       cfg.calibration = cal;
   }
-  const r = create("indexed", { config: cfg, start: rows[0][0] * 1000 });
+  const r = create(cfg.br ? "legacy" : "indexed", { config: cfg, start: rows[0][0] * 1000 });
   const isolated = new WebAssembly.Instance(compiled).exports;
   for (const [time, offset, n, part] of rows) {
     const bytes = raw.subarray(offset, offset + n);
-    ingest(r, bytes, time, true, isolated);
-    r.part = part;
-    r.index.at(-1)[3] = part;
+    replayChunk(r,bytes,time,isolated,part);
   }
-  if (!r.frames.length) {
+  if (!r.frames.length && !cfg.br) {
     cache.delete(r.name);
     throw Error("沒有有效的 SL v1 封包");
   }

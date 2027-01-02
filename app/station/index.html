@@ -158,6 +158,13 @@
         </form>
       </article>
       </div>
+      <div data-panel="文字監控">
+        <article>
+          <h2>Counter · 文字計數</h2><div id="brTotals" class="row"></div>
+          <h2>Monitor · 欄位換算</h2><div id="brValues"></div>
+          <p>顯示最新一筆，超過 4.5 秒標示過期。定位訊息請看飛行地圖。設定在「接收 → 文字設定」。</p>
+        </article>
+      </div>
       <div data-panel="封包">
       <button id="openMessages">查看逐筆訊息 Message</button><article id="packets"></article>
       </div>
@@ -188,7 +195,7 @@
       </div>
       <div data-panel="匯入">
         <article>
-        <h2>離線匯入</h2><label>原任務資料夾 · 依接收索引回放 <input type="file" id="folder" webkitdirectory multiple></label><p>選擇含 rx.bin 與 index.csv 的資料夾，或解壓後的接收分段包。只讀取紀錄與校正，不載入資料庫。</p>
+        <h2>離線匯入</h2><label>原任務資料夾 · 依接收索引回放 <input type="file" id="folder" webkitdirectory multiple></label><p>選擇含 rx.bin 與 index.csv 的資料夾，或解壓後的接收分段包。讀取紀錄、文字設定與校正，不載入資料庫。</p>
         <p>
           另建回放任務，原始檔完整保存。舊文字每行以 0.25
           秒排列，二進位參考開機時間重建。非實際接收時刻。
@@ -197,7 +204,7 @@
           <select id="source">
             <option value="binary">Satellight v1 · RX 二進位</option>
             <option value="legacy">
-              BalloonReceiver · Temp / ADC / GGA
+              BalloonReceiver · 原生文字
             </option></select
           ><input type="file" id="sourceFile" /><button id="import">
             匯入並檢視
@@ -270,6 +277,10 @@
       <article>
         <h2>COM 串口 · 8N1</h2><p id="serialNote"></p>
         <div class="row">
+          <select id="serialFormat" aria-label="COM 接收格式">
+            <option value="binary">SateLink 二進位</option>
+            <option value="text">BalloonReceiver 原生文字</option>
+          </select>
           <select id="ports" aria-label="接收裝置"></select
           ><button id="scan">掃描</button
           ><label>鮑率<input id="baud" type="number" /></label
@@ -277,8 +288,26 @@
           ><button id="recover" hidden>復原並另開任務</button
           ><button id="stop">停止接收</button>
         </div>
+        <p id="brHelp" hidden>Unit J 地面接收板使用 9600，Teensy USB 使用 115200。只接收，LF 結行。連線後到「飛行 → 訊息」或「診斷 → 文字監控」。</p>
         <p>切換來源會結束本次錄製。預設僅接收，斷線後每兩秒重試。瀏覽器資料可能遭清除，請另外保存原始檔。</p><label><input type="checkbox" id="duplex">下次連線允許傳送 E7 速率與 E9 缺包回報（僅相容飛行端）</label><p></p>
       </article>
+      </div>
+      <div data-panel="文字設定">
+        <article>
+          <h2>BalloonReceiver · Counter / Monitor</h2>
+          <p>內建 Unit J 和原廠欄位。可選一份或同時選兩份 .cfg，載入後檢查再套用。只影響下次文字連線或文字匯入。</p>
+          <div class="row">
+            <input type="file" id="brFiles" accept=".cfg" multiple aria-label="選取 BalloonReceiver 設定">
+            <button id="brDefault">填入課堂預設</button><button id="brSave">套用設定</button>
+          </div>
+          <p id="brResult" role="status"></p>
+          <div id="brEditors">
+            <label>br_counter.cfg<textarea id="brCounter" spellcheck="false"></textarea></label>
+            <label>br_monitor.cfg<textarea id="brMonitor" spellcheck="false"></textarea></label>
+          </div>
+          <p>標頭區分大小寫，先登錄者優先，較長的前綴請排前面。Monitor 依序填標頭、欄號（含標頭）、倍率、偏移、單位、標題、寬度。缺值顯示 —。</p>
+          <button id="brExport">下載已套用設定 ZIP</button>
+        </article>
       </div>
       <div data-panel="校正與分檔">
         <article class="panel" id="configPanel">

@@ -107,6 +107,11 @@ function create(mode, meta = {}) {
       return b;
     },
   };
+  if (mode==="legacy") {
+    rec.config.br ||= structuredClone(meta.name ? courseBR : brSettings);
+    rec.br = compileBR(rec.config.br);
+    rec.brCounts = rec.br.counters.map(()=>0);
+  }
   cache.set(name, rec);
   return rec;
 }
@@ -122,7 +127,7 @@ function saveRecord(r, bytes) {
       count: r.chunks.length,
       sent: r.sent,
     },
-    bytes && { bytes, time: r.index.at(-1)[0] },
+    bytes && { bytes, segment:r.part, time: r.index.at(-1)[0] },
   ).catch((e) => {
     state.error = "儲存失敗，請下載接收檔 " + e.message;
     if (r === liveRun) {
@@ -132,6 +137,7 @@ function saveRecord(r, bytes) {
   });
 }
 function append(r, b, time) {
+  if (r.resetPart) { r.partAt=time; r.resetPart=false; }
   if (
     !r.part ||
     time - r.partAt >= r.config.seconds ||
@@ -289,46 +295,13 @@ function observed(r, t, f) {
   } else if ([16, 32, 33, 34, 35, 48, 49, 64, 226, 227, 228].includes(k))
     r.stats.malformed = (r.stats.malformed || 0) + 1;
 }
-function legacy(r, b) {
-  const val = (x) => {
-    if (!x) return null;
-    if (!Number.isFinite(+x)) throw Error();
-    return +x;
-  };
-  let i = 0;
-  for (const s of dec.decode(b).split(/\r?\n/)) {
-    if (!s) continue;
-    (r.originalLines ||= []).push(s);
-    let k = 255;
-    const t = r.start / 1000 + i++ * 0.25;
-    try {
-      const [tag, ...fields] = s.split(",");
-      if (tag === "$Temp") {
-        k = 35;
-        measure(r, t, { Tin: val(fields[0]) });
-      } else if (tag === "$ADC") {
-        k = 64;
-        powerNames.forEach((name, j) =>
-          measure(r, t, { [name]: val(fields[j]) }),
-        );
-      } else if (/^\$G[PN]GGA/.test(tag)) {
-        k = 32;
-        const g = gpsLine(s);
-        if (!g) throw Error();
-        measure(r, t, g);
-      } else r.stats.unknown = (r.stats.unknown || 0) + 1;
-    } catch {
-      r.stats.malformed = (r.stats.malformed || 0) + 1;
-      log(r, "文字錯誤", "第 " + i + " 行");
-    }
-    r.types[k] = (r.types[k] || 0) + 1;
-    r.total = i;
-    snapshot(r, t, t, true);
-  }
-}
 function ingest(r, b, time, initial = false, isolated) {
   append(r, b, time);
-  if (r.mode === "legacy") return legacy(r, b);
+  if (r.mode === "legacy") {
+    readBR(r,b,time);
+    if (!initial && r===liveRun) saveRecord(r,b);
+    return;
+  }
   const file = r.mode === "binary",
     sim = r.mode === "sim";
   const { frames, errors } = call(file || sim ? 0 : 1, b, 0, false, isolated);
@@ -357,6 +330,24 @@ function ingest(r, b, time, initial = false, isolated) {
   else if (!file) snapshot(r, t, time, frames.length);
   if (!initial && r === liveRun) saveRecord(r, b);
 }
+function replayChunk(r, bytes, time, isolated, segment) {
+  if (r.config.brLive && segment > r.part+1) breakText(r);
+  ingest(r,bytes,time,true,isolated);
+  if (segment) {
+    r.part=segment;
+    r.index.at(-1)[3]=segment;
+  }
+}
+function breakText(r) {
+  if (r.pending?.length) log(r,"文字中斷","未完成行只保留在 RX");
+  r.pending=[];
+  r.discard=false;
+  // A skipped segment distinguishes a disconnect from normal file rotation.
+  r.part+=2;
+  r.partAt=0;
+  r.partOffset=r.len;
+  r.resetPart=true;
+}
 async function restore(key) {
   if (cache.has(key)) return cache.get(key);
   const { meta, chunks } = await db.load(key);
@@ -364,16 +355,14 @@ async function restore(key) {
   const isolated = ["serial", "indexed"].includes(meta.mode)
     ? new WebAssembly.Instance(compiled).exports
     : undefined;
-  if (meta.mode === "indexed") {
+  if (meta.mode === "indexed" || chunks[0]?.rows) {
     const [{ raw, rows }] = chunks;
     for (const [time, offset, n, part] of rows) {
-      ingest(r, raw.subarray(offset, offset + n), time, true, isolated);
-      r.part = part;
-      r.index.at(-1)[3] = part;
+      replayChunk(r,raw.subarray(offset, offset+n),time,isolated,part);
     }
   } else
-    for (const { bytes, time } of chunks)
-      ingest(r, bytes, time, true, isolated);
+    for (const { bytes, time, segment } of chunks)
+      replayChunk(r,bytes,time,isolated,segment);
   for (const [at, kind, msg] of r.sent) r.logs.unshift([at, kind, msg]);
   return r;
 }
@@ -409,6 +398,7 @@ async function connect(p) {
   while (port === p && state.mode === "serial") {
     try {
       await p.open({ baudRate: config.baud, dataBits: 8, parity: "none", stopBits: 1, flowControl: "none" });
+      if (liveRun.config.brLive && liveRun.len && !liveRun.resetPart) breakText(liveRun);
       state.connected = true;
       state.disconnected = 0;
       state.error = "";
@@ -469,16 +459,18 @@ async function start(mode, chosen) {
     commands: { "28V": false, PPS: false, SAFE: false },
   });
   if (mode === "idle") return;
-  liveRun = create(mode);
+  const text = mode==="serial" && config.serialFormat==="text";
+  liveRun = text ? create("legacy",{config:{...config,brLive:true}}) : create(mode);
   if (mode === "sim") {
     tick();
     return;
   }
   port = chosen;
-  armed = document.getElementById("duplex").checked;
+  armed = !text && document.getElementById("duplex").checked;
   call(4);
   linkStart = performance.now();
   portJob = connect(port);
+  if (text) return;
   feedbackTimer = setInterval(async () => {
     if (!writer || !armed || state.writing) return;
     const output = writer,

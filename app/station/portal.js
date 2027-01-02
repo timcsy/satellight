@@ -38,7 +38,7 @@ window.station = Object.freeze({
         ? "window"
         : source === "sim"
           ? "simulation"
-          : source === "serial" || source === "indexed"
+          : data.config?.brLive || source === "serial" || source === "indexed"
             ? "receive"
             : "reconstructed",
       view: converted ? "converted" : "received",
