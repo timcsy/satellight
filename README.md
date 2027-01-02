@@ -2,6 +2,13 @@
 
 教師備援版請從 [Rust / WASM 任務地面站](frontend/README.md) 開始。此專案引用獨立的 SateLink 0.18，飛行策略、BalloonReceiver 相容性與模擬資料都由本專案維護。
 
+## 網站與學生開發入口
+
+在 frontend 執行 `npm ci` 及 `npm run dev`。地面站持續負責 COM 接收、回放與 BalloonReceiver 轉換。
+學生從 [儀表板元件](frontend/student/README.md) 開始，自行決定畫面。
+[教師部署與任務保存](frontend/db/README.md)說明 Next.js、Vercel 和 Neon 的選配設定。
+離線 HTML 保留獨立地面站，學生分頁與雲端管理需開啟網站版。
+
 ## 教師版快速入口
 
 只建網頁可執行 `frontend/tools/web.sh`。完整課堂套件在兩個儲存庫並排放置且 SateLink 版本符合 [鎖定提交](frontend/SateLink.rev) 時，
@@ -20,7 +27,7 @@ Arduino 教學、動畫與通用規格請看 [SateLink](https://timcsy.github.io
 
 ## 單一網頁專案
 
-執行時只需要桌面瀏覽器。開啟建好的 `frontend/dist/Satellight.html`，即可使用地圖、模擬、接收和回放。
+單機地面站執行時只需要桌面瀏覽器。開啟建好的 `frontend/dist/Satellight.html`，即可使用地圖、模擬、接收和回放。
 要讀取 Windows COM，選「接收」→「接收來源」，確認鮑率，按「連線並錄製」，在瀏覽器視窗選擇接收板。
 若網頁已知多個相同裝置，請用瀏覽器選擇器確認。接收結束請保留原始 RX 和索引。
 

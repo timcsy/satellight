@@ -1,0 +1,146 @@
+:root {
+  color-scheme: dark;
+  font: 15px/1.6 system-ui;
+  background: #0b1016;
+  color: #edf4fa;
+}
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+p {
+  margin: 0;
+}
+main {
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+nav {
+  display: flex;
+  align-items: center;
+  background: #0a1119;
+  border-bottom: 1px solid #273440;
+  padding: 0 14px;
+}
+button,
+select,
+input {
+  font: inherit;
+  font-size: 14px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid #334252;
+  background: #1e2a36;
+  color: inherit;
+  max-width: 100%;
+}
+button,
+summary {
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.45;
+}
+nav button {
+  border: 0;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+}
+nav button[aria-pressed="true"] {
+  color: #65eed1;
+  border-color: currentColor;
+}
+nav small {
+  margin-left: auto;
+}
+iframe,
+.content,
+.cloud {
+  grid-area: 2/1;
+  width: 100%;
+  height: 100%;
+  border: none;
+  min-height: 0;
+}
+.behind {
+  visibility: hidden;
+  pointer-events: none;
+}
+.content {
+  overflow: auto;
+  max-width: 1120px;
+  padding: clamp(14px, 4vw, 52px);
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  margin: 22px 0;
+}
+article {
+  background: #131c25;
+  border: 1px solid #273440;
+  border-radius: 15px;
+  padding: clamp(12px, 2vw, 26px);
+}
+article strong {
+  font-size: clamp(23px, 3.2vw, 44px);
+  display: block;
+  letter-spacing: -0.03em;
+}
+p,
+small,
+summary {
+  color: #99afc4;
+}
+p {
+  margin: 6px 0 18px;
+}
+article small {
+  font-size: 13px;
+  letter-spacing: 0;
+}
+[data-quality] {
+  font-size: 13px;
+  color: #ffcf8c;
+}
+[data-quality="ok"] {
+  color: #65eed1;
+}
+.cloud button {
+  margin: 7px;
+}
+hr {
+  border: 0;
+  border-top: 1px solid #273440;
+  margin: 18px 0;
+}
+pre {
+  white-space: pre-wrap;
+}
+@media (max-width: 700px) {
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  nav small {
+    display: none;
+  }
+  nav {
+    padding: 0;
+  }
+  nav button {
+    padding: 6px 10px;
+  }
+  .cards small {
+    display: block;
+  }
+  h1 {
+    font-size: 22px;
+  }
+}

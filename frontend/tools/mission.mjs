@@ -4,11 +4,15 @@ const root = ".",
   web = root + "/web/",
   out = "dist/Satellight/";
 const read = (p) => fs.readFileSync(web + p, "utf8");
+const site = process.argv.includes("--site");
 const module = fs.readFileSync(
-  root + "/target/wasm32-unknown-unknown/release/satellight_mission.wasm",
+  site
+    ? "runtime/mission.wasm"
+    : root + "/target/wasm32-unknown-unknown/release/satellight_mission.wasm",
 );
 const dir = process.env.SATELLIGHT_MAP;
-fs.mkdirSync(out, { recursive: true });
+if (site) fs.mkdirSync("public", { recursive: true });
+else fs.mkdirSync(out, { recursive: true });
 const maps = {},
   tiles = {};
 if (dir) {
@@ -30,14 +34,17 @@ if (dir) {
   }
 }
 fs.writeFileSync(
-  out + "maps.js",
+  site ? "public/maps.js" : out + "maps.js",
   "const missionTiles=" + JSON.stringify(tiles) + ";",
 );
 const bridge = read("bridge.js")
   .replace("@MODULE@", module.toString("base64"))
   .replace("@MAPS@", JSON.stringify(JSON.stringify(maps)).slice(1, -1));
 const store = fs
-  .readFileSync("../../SateLink/station/store.mjs", "utf8")
+  .readFileSync(
+    site ? "runtime/store.mjs" : "../../SateLink/station/store.mjs",
+    "utf8",
+  )
   .replace("export async", "async");
 for (const [page, js] of Object.entries({
   index: [
@@ -48,6 +55,7 @@ for (const [page, js] of Object.entries({
     read("controller.js"),
     read("app.js"),
     read("text-view.js"),
+    read("portal.js"),
   ],
   workshop: [
     "const el = (id) => document.getElementById(id);",
@@ -73,10 +81,19 @@ for (const [page, js] of Object.entries({
         js.join("\n;\n") +
         "\n</script>",
     );
+  if (site) {
+    if (!teacher) fs.writeFileSync("public/station.html", html);
+    continue;
+  }
   if (!teacher) {
-    const portable = html.replace('<script src="maps.js"></script>', () =>
-      "<script>" + fs.readFileSync(out+"maps.js","utf8").replaceAll("<","\\u003c") + "</script>");
-    fs.writeFileSync("dist/Satellight.html",portable);
+    const portable = html.replace(
+      '<script src="maps.js"></script>',
+      () =>
+        "<script>" +
+        fs.readFileSync(out + "maps.js", "utf8").replaceAll("<", "\\u003c") +
+        "</script>",
+    );
+    fs.writeFileSync("dist/Satellight.html", portable);
   }
   fs.writeFileSync((teacher ? "dist/" : out) + page + ".html", html);
 }

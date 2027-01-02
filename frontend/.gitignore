@@ -2,3 +2,10 @@
 /dist/
 /node_modules/
 /.DS_Store
+
+/.next/
+.env*
+*.tsbuildinfo
+/public/station.html
+/public/maps.js
+/next-env.d.ts
