@@ -296,7 +296,7 @@
           ><button id="recover" hidden>復原並另開任務</button
           ><button id="stop">停止接收</button>
         </div>
-        <p id="brHelp" hidden>Unit J 地面接收板使用 9600，Teensy USB 使用 115200。只接收，LF 結行。連線後到「飛行 → 訊息」或「診斷 → 文字監控」。</p>
+        <p id="brHelp" hidden>Unit J 地面接收板使用 9600，Teensy USB 使用 115200。只接收，LF 結行。半行停頓 4.5 秒後再收訊會分開解析，原始資料保留。連線後到「飛行 → 訊息」或「診斷 → 文字監控」。</p>
         <p>切換來源會結束本次錄製。預設僅接收，斷線後每兩秒重試。瀏覽器資料可能遭清除，請另外保存原始檔。</p><label><input type="checkbox" id="duplex">下次連線允許傳送 E7 速率與 E9 缺包回報（僅相容飛行端）</label><p></p>
       </article>
       </div>

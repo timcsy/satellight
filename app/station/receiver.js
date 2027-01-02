@@ -117,7 +117,7 @@ function create(mode, meta = {}) {
 }
 function saveRecord(r, bytes) {
   if (!db) return;
-  db.write(
+  r.lastCommit = db.write(
     r.name,
     {
       name: r.name,
@@ -129,7 +129,8 @@ function saveRecord(r, bytes) {
     },
     bytes && { bytes, segment:r.part, time: r.index.at(-1)[0] },
   ).catch((e) => {
-    state.error = "儲存失敗，請下載接收檔 " + e.message;
+    r.saveError = "儲存失敗，請下載接收檔 " + e.message;
+    state.error = r.saveError;
     if (r === liveRun) {
       state.mode = "fault";
       stopPort();
@@ -137,6 +138,12 @@ function saveRecord(r, bytes) {
   });
 }
 function append(r, b, time) {
+  // Some virtual serial drivers remove the device name but leave the handle
+  // readable. Only split an unfinished line; complete sparse samples are valid.
+  if (r.config.brLive && r.pending?.length && r.config.partialTimeout &&
+      time - r.index.at(-1)[0] >= r.config.partialTimeout) {
+    breakText(r, "半行逾時");
+  }
   if (r.resetPart) { r.partAt=time; r.resetPart=false; }
   if (
     !r.part ||
@@ -338,8 +345,11 @@ function replayChunk(r, bytes, time, isolated, segment) {
     r.index.at(-1)[3]=segment;
   }
 }
-function breakText(r) {
-  if (r.pending?.length) log(r,"文字中斷","未完成行只保留在 RX");
+function breakText(r, reason = "文字中斷") {
+  if (r.pending?.length) {
+    log(r,reason,"未完成行只保留在 RX");
+    r.stats.truncated = (r.stats.truncated || 0) + 1;
+  }
   r.pending=[];
   r.discard=false;
   // A skipped segment distinguishes a disconnect from normal file rotation.
@@ -392,6 +402,9 @@ async function stopPort() {
   if (reader) await reader.cancel().catch(() => {});
   if (portJob) await portJob.catch(() => {});
   if (old) await old.close().catch(() => {});
+  // Writes in the same IndexedDB stores commit in order. Wait for the
+  // final receive transaction after the reader has stopped producing bytes.
+  await liveRun?.lastCommit;
   state.connected = false;
 }
 async function connect(p) {
@@ -447,7 +460,9 @@ async function choosePort(id) {
 }
 async function start(mode, chosen) {
   if (mode === "serial" && !chosen) chosen = await choosePort("");
+  const wasRecording = state.mode === "serial";
   await stopPort();
+  if (wasRecording && liveRun?.saveError) throw Error(liveRun.saveError);
   Object.assign(state, {
     mode,
     error: "",
@@ -460,7 +475,7 @@ async function start(mode, chosen) {
   });
   if (mode === "idle") return;
   const text = mode==="serial" && config.serialFormat==="text";
-  liveRun = text ? create("legacy",{config:{...config,brLive:true}}) : create(mode);
+  liveRun = text ? create("legacy",{config:{...config,brLive:true,partialTimeout:4.5}}) : create(mode);
   if (mode === "sim") {
     tick();
     return;

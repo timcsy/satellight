@@ -267,6 +267,7 @@ async function indexedImport(files) {
       compileBR(settings.br);
       cfg.br = settings.br;
       cfg.brLive = settings.brLive===true;
+      if (settings.partialTimeout===4.5) cfg.partialTimeout=4.5;
       cfg.requireLF = settings.requireLF===true;
     }
     const cal = settings.calibration;

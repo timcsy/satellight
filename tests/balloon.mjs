@@ -105,7 +105,17 @@ try {
   assert.equal(await run("liveRun.originalLines.at(-2)"), "3");
   assert.equal(await run("state.tx"), 0);
   await click("navsettings");
+  // Delay completion of the last transaction independently of reader shutdown.
+  await run(() => {
+    const gate = new Promise((resolve) => {
+      window.releaseWrite = resolve;
+    });
+    liveRun.lastCommit = Promise.all([liveRun.lastCommit, gate]);
+  });
   await click("stop");
+  await wait('!state.connected && $("stop").disabled');
+  assert.equal(await run("state.mode"), "serial");
+  await run("releaseWrite()");
   await wait('state.mode==="idle"');
   const id = await run("liveRun.name");
   const evidence = () =>
@@ -230,6 +240,37 @@ try {
   });
   assert.deepEqual(limits, [1, 1, -2.5, 1, 2, true]);
   console.log("30 headers, 30 fields, overlong line recovery and exact RX OK");
+  const transitions = await run(() => {
+    const session = create("legacy", {
+      config: { ...config, brLive: true, partialTimeout: 4.5 },
+    });
+    const push = (line, time) => ingest(session, enc.encode(line), time, true);
+    push("$Temp,12", 1);
+    push("3\r\n$Temp,24.50,\r\n", 15);
+    push("$Temp,2", 16);
+    push("7,\n", 16.25);
+    push("$Temp,30,\n", 196);
+    const files = balloonFiles(session);
+    return [
+      session.originalLines,
+      session.stats.truncated,
+      session.index.map((row) => row[3]),
+      session.rows.map((row) => row.v.Tin ?? null),
+      Object.keys(files).filter((k) => k.startsWith("Log/BR_")).length,
+      dec.decode(files[JSON.parse(files["manifest.json"]).rx]),
+    ];
+  });
+  assert.deepEqual(transitions, [
+    ["3", "$Temp,24.50,", "$Temp,27,", "$Temp,30,"],
+    1,
+    [1, 3, 3, 3, 4],
+    [null, 24.5, 27, 30],
+    3,
+    "$Temp,123\r\n$Temp,24.50,\r\n$Temp,27,\n$Temp,30,\n",
+  ]);
+  console.log(
+    "Partial line timeout, sparse records, 180 s rollover and immutable RX OK",
+  );
   assert.deepEqual(errors, []);
   console.log(
     "Prefixes, case, Monitor-only, missing, zero and byte-at-a-time UTF-8 OK",

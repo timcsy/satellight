@@ -475,7 +475,7 @@ function update() {
     }
   let stats = r.stats || {};
   $("quality").innerHTML =
-    Object.entries(isLegacy() ? {unknown:"未登錄標頭", malformed:"格式錯誤"} : {
+    Object.entries(isLegacy() ? {unknown:"未登錄標頭", malformed:"格式錯誤", truncated:"中斷半行"} : {
       gap: "序號缺口",
       duplicate: "重複",
       late: "晚到",
@@ -1094,7 +1094,18 @@ $("recover").onclick = () =>
       refresh();
     }
   });
-$("stop").onclick = () => control({ mode: "idle" });
+$("stop").onclick = async () => {
+  const button = $("stop");
+  button.disabled = true;
+  button.textContent = "等待最後一筆寫入…";
+  try {
+    if (await control({ mode: "idle" }))
+      toast(liveRun.saveError || (db && liveRun.lastCommit ? "錄製已停止，接收資料已寫入本機" : "已停止，請另存原始檔"));
+  } finally {
+    button.disabled = false;
+    button.textContent = "停止接收";
+  }
+};
 $("scan").onclick = $("refresh").onclick = refresh;
 options("scene", {
   normal: "正常飛行",
