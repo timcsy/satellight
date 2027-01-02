@@ -395,57 +395,181 @@ form {
   margin: 6px 0 16px;
 }
 
-/* Keep the flight view focused on the current position and measurements. */
-[hidden] { display: none !important; }
-header { padding-block: 8px; }
-nav { flex: 1; padding: 0 2vw; border: 0; }
-#status { background: none; border: 0; padding-inline: 0; }
-#status:not(.warn) { color: var(--accent); }
-#status::before { content: "●"; margin-right: 7px; font-size: 10px; }
-#tools { justify-content: flex-end; margin-bottom: 14px; }
-#stamp { margin-right: auto; font-size: 14px; }
-#summary {
-  grid-template-columns: repeat(3,minmax(0,1fr));
-  gap: 0;
-  background: var(--card);
-  border-radius: 12px;
-  padding: 14px 0;
+[hidden] { display:none !important }
+:root {
+  color-scheme:light;
+  --accent:#175fde;
+  --line:#dce2ea;
+  --card:#fff;
+  --dim:#5a6a80;
+  --gap:clamp(9px,1.1vw,18px);
 }
-#summary .tile {
-  padding: 0 2vw;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
+body {
+  height:100dvh; display:flex; flex-direction:column; overflow:hidden;
+  background:#eef2f7; color:#15243b;
 }
-#summary .tile + .tile { border-left: 1px solid var(--line); }
-#summary .tile:first-child b:not(.warn) { color: var(--accent); }
-.panel {
-  background: var(--card);
-  border-radius: 12px;
-  margin-bottom: 14px;
-  padding: 14px 17px;
+header,footer { padding:0 2vw; background:#101f37; color:white; border:0 }
+header { min-height:58px; gap:18px }
+header strong { font-size:20px; gap:8px; letter-spacing:-.4px }
+header svg { width:32px }
+nav { padding:0; gap:6px; flex:1; background:none; border:0; margin-left:2vw }
+nav button { padding:7px 14px; color:#bed0e5; border:0; border-radius:7px; font-weight:550 }
+nav .on,nav button:hover { background:#2b4260; color:white }
+#mode { background:#ffebbf; color:#724300; font-size:12px; font-weight:600 }
+#status { color:#84efd1; background:none; padding:0; border:0 }
+#status::before {content:"●"; margin-right:6px; font-size:10px}
+#status.warn {color:#ffd080}
+button,select,input,a { background:#fff; color:#1d334e; border-color:#d4ddea; padding:5px 10px; font-size:13px }
+#connect,#live,#save,#downloads a:first-child,button.active {background:var(--accent);color:white;border-color:var(--accent)}
+#notice,.warn {color:#a03a0c}
+#notice {background:#fff0d8; padding:4px 2vw; font-size:13px}
+main { width:auto; max-width:none; margin:0; flex:1; min-height:0; display:flex; flex-direction:column }
+#tools { background:white; padding:7px 2vw; border-bottom:1px solid var(--line); gap:18px }
+#stamp {font-size:14px; font-weight:650; color:inherit}
+#linkBrief {font-size:13px; color:var(--dim)}
+#review {margin-left:auto}
+#viewSwitch {background:#eff3f8; border:0; border-radius:8px; padding:3px}
+#viewSwitch button {padding:3px 12px; border-radius:6px}
+#viewSwitch button[aria-pressed="true"] {background:white; color:var(--accent);box-shadow:0 1px 4px #11224422}
+#textOptions { padding:5px 2vw; background:#fff }
+#textNotice {margin:2px 0; font-size:12px}
+#workspace {
+  flex:1; min-height:0; display:grid; padding:var(--gap); gap:var(--gap);
+  grid-template-columns:minmax(0,1fr) clamp(360px,32vw,540px);
+  grid-template-rows:auto minmax(0,1.25fr) minmax(0,1fr);
 }
-summary { cursor: pointer; color: var(--dim); font-weight: 600; }
-summary:hover, details[open] > summary { color: var(--accent); }
-details[open] > summary { margin-bottom: 14px; }
-#exports { margin-top: 16px; }
-#downloads a:first-child { color: var(--accent); }
-#location { overflow-wrap: anywhere; }
-@media (max-width: 900px) {
-  nav { order: 4; flex: 0 0 100%; justify-content: space-between; padding: 0; gap: 4px; }
-  nav button { padding: 7px 3px; }
-  header { padding-bottom: 0; }
-  header strong { margin-right: auto; font-size: 17px; gap: 4px; }
-  header strong svg { width: 26px; }
-  #mode, #status { font-size: 12px; }
+#flight {display:contents}
+article,.panel,.tile { border:1px solid var(--line); border-radius:12px; background:white; padding:16px; margin:0; min-width:0; min-height:0 }
+article,.panel {box-shadow:0 2px 4px #20365a05}
+.mapbox {grid-area:1/1/4/2;display:flex;flex-direction:column;overflow:hidden;padding:0}
+.mapbox>.row {padding:10px 14px;gap:7px}
+.map {flex:1;min-height:0;margin:0;border-radius:0;background:#dce4ef}
+#map {height:100%}
+.map small {color:white}
+#location {flex:1; font-size:13px; color:#30425c;font-weight:550}
+#summary {grid-area:1/2; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0; margin:0; background:#fff; border:1px solid var(--line); border-radius:12px; padding:clamp(10px,2vh,22px) 0}
+#summary .tile {border:0; border-radius:0; padding:0 1vw;overflow:visible}
+#summary .tile+.tile {border-left:1px solid var(--line)}
+#summary .tile b {font-size:clamp(20px,1.85vw,32px);font-weight:650;letter-spacing:-.5px}
+#summary .tile:first-child b:not(.warn) {color:var(--accent)}
+#summary b small {font-weight:500;letter-spacing:0;margin-left:4px}
+#telemetry {grid-area:2/2;display:flex;flex-direction:column;padding:0 16px 8px;overflow:auto}
+.switcher {display:flex; gap:22px; border-bottom:1px solid var(--line);margin-bottom:5px}
+.switcher button {border:0;border-bottom:2px solid transparent;border-radius:0;padding:10px 1px;color:var(--dim);font-size:14px;font-weight:600}
+.switcher [aria-pressed=true] {border-color:var(--accent);color:var(--accent)}
+#workspace:not([data-pane=gps]) #fix,#workspace:not([data-pane=att]) #attPanel,
+#workspace:not([data-pane=signal]) #signalData,#workspace:not([data-pane=lines]) #textPanel,#plotTab {display:none}
+#fix,#signalData {flex:1;display:grid;grid-template-rows:repeat(6,1fr)}
+#fix div,#signalData div,#att div {display:flex;align-items:center;justify-content:space-between;padding:0;min-height:20px;font-size:14px;border:0}
+#signalData span {color:var(--dim)}
+#attPanel,#textPanel {margin:0}
+#textLines {margin:0;color:#a3f4d7}
+#trend {grid-area:3/2;display:flex; flex-direction:column; margin:0;padding:12px 16px;gap:7px}
+#trend .row {gap:5px}
+#trend select,#trend button {padding:4px 6px}
+#channel {order:-1;flex:1;min-width:70px}
+#range {width:100%;font-size:12px;font-weight:600}
+#chart {flex:1;min-height:0}
+footer {position:static; padding-block:6px}
+#cursor,#toast {color:white}
+#workspace:not([data-page=flight]) {display:flex;flex-direction:column;overflow:hidden}
+section:not(#flight) {min-height:0;flex:1;overflow:auto;display:flex;flex-direction:column;gap:12px}
+section:not(#flight)>* {flex-shrink:0}
+section h1,.tiles {margin:0}
+#workspace:not([data-page=flight]) #trend {flex:0 0 24%;min-height:112px}
+.panel summary,#exports summary {cursor:pointer;font-weight:600}
+#exports {margin-top:12px}
+details[open]>summary {margin-bottom:10px}
+@media(max-width:980px) {
+  header {gap:9px}
+  nav {gap:1px;margin:0}
+  nav button {padding:6px 9px}
+  .mapbox h2 {display:none}
+  .mapbox>.row {padding:7px; gap:4px}
+  #location {font-size:12px}
 }
-@media (max-width: 520px) {
-  #tools { gap: 6px; }
-  #stamp { font-size: 12px; }
-  #viewSwitch button, #review { padding: 5px 7px; font-size: 13px; }
-  #summary .tile b { font-size: 18px; }
-  #summary small { font-size: 11px; }
-  .mapbox .row:first-child { gap: 5px; }
-  .mapbox .row:first-child :is(select,button) { padding: 6px; font-size: 13px; }
-  .mapbox h2 { font-size: 14px; }
+@media(max-height:730px) {
+  header {min-height:46px}
+  #tools {padding-block:4px}
+  #summary {padding:6px 0}
+  #trend {padding:8px 12px}
+  .switcher button {padding-block:6px}
+  #fix div,#signalData div {font-size:13px;min-height:18px}
+}
+@media(max-width:760px),(max-height:590px) {
+  #plotTab {display:block}
+  #workspace[data-page=flight]:not([data-pane=plot]) #trend {display:none}
+  #workspace[data-page=flight] #telemetry {grid-row:2/4}
+  #workspace[data-page=flight][data-pane=plot] #telemetry {grid-row:2; border-bottom:0;border-radius:12px 12px 0 0}
+  #workspace[data-page=flight][data-pane=plot] #trend {margin-top:calc(-1 * var(--gap));border-top:0;border-radius:0 0 12px 12px}
+  #workspace[data-page=flight] {grid-template-rows:auto 42px minmax(0,1fr)}
+}
+@media(max-width:760px) {
+  header {padding:6px 3vw 4px;gap:4px;min-height:auto}
+  header strong {margin-right:auto;font-size:16px;gap:4px}
+  header svg {width:22px}
+  #status,#mode {font-size:11px}
+  nav {order:4;flex:0 0 100%;justify-content:space-between}
+  nav button {padding:4px 9px}
+  #tools {padding:4px 3vw;gap:6px}
+  #stamp,#review,#viewSwitch button {font-size:12px}
+  #linkBrief {display:none}
+  #viewSwitch button,#review {padding:3px 6px}
+  #workspace[data-page=flight] {grid-template-columns:100%;grid-template-rows:auto minmax(0,1.5fr) 42px minmax(0,1fr);gap:6px;padding:6px}
+  #summary {grid-area:1/1;padding:5px 0}
+  #summary .tile {padding:0 3vw}
+  #summary .tile b {font-size:18px}
+  #summary small {font-size:11px}
+  .mapbox {grid-area:2/1}
+  .mapbox>.row {justify-content:space-between;padding:4px 7px}
+  .mapbox :is(button,select) {font-size:12px;padding:3px 6px}
+  #workspace[data-page=flight] #telemetry {grid-area:3/1/5/2;padding:0 12px 5px}
+  #workspace[data-page=flight][data-pane=plot] #telemetry {grid-row:3}
+  #workspace[data-page=flight] #trend {grid-area:4/1}
+  .switcher {justify-content:space-between;gap:4px}
+  .switcher button {padding:6px 2px}
+  #fix,#signalData {grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,1fr);column-gap:10px}
+  #fix div,#signalData div {flex-direction:column;align-items:start;justify-content:center;font-size:12px;line-height:1.4}
+  #textOptions {font-size:11px}
+  #textOptions strong {display:none}
+  #textOptions .row {gap:3px}
+  #textOptions :is(button,select) {padding:2px;font-size:11px}
+  #textNotice {line-height:1.2;font-size:11px}
+}
+section:not(#flight) {overflow:hidden;gap:8px}
+section:not(#flight)>h1 {font-size:18px}
+section:not(#flight)>.switcher {margin:0;gap:20px}
+section:not(#flight)>[data-panel] {min-height:0;flex:1;overflow:auto}
+[data-panel]>*+* {margin-top:10px}
+[data-panel] h2 {margin-bottom:10px}
+#health {margin:0;color:#425779}
+#custom:empty {display:none}
+@media(max-width:760px) {
+  section:not(#flight)>h1 {display:none}
+  section:not(#flight)>.switcher {gap:5px}
+  [data-panel] :is(td,th) {padding:5px 2px;font-size:11px}
+  [data-panel] article {padding:10px}
+  #workspace:not([data-page=flight]) #trend {flex-basis:19%}
+}
+#workspace[data-pane=plot] #telemetry {padding-bottom:0}
+#workspace[data-pane=plot] #panes {margin-bottom:0}
+#textLines {font:12px/1.45 monospace; padding:7px}
+#packets td,#packets th,#events td {padding:5px 8px}
+#packets td:last-child,#events td:last-child {white-space:normal;overflow-wrap:anywhere}
+#packets td:last-child {font:12px/1.4 monospace}
+#configPanel {display:grid;gap:14px}
+#points .row {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+#points input {width:100%;min-width:0}
+#calibration .row {display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+#calibration input {width:100%;min-width:0;padding:3px 5px}
+#calibration label {font-size:12px;min-width:0}
+@media(min-width:960px) {
+  #configPanel {grid-template-columns:1.1fr 1fr}
+  #configPanel>div:last-child {grid-column:1/-1}
+  #calibration label {display:flex;gap:5px;align-items:center;white-space:nowrap}
+  #calibration .row {margin-bottom:5px}
+}
+@media(max-width:760px) {
+  #textLines {font:11px/1.25 monospace;padding:4px}
+  #workspace[data-page=flight]:has(#linesTab:not([hidden])) {grid-template-rows:auto minmax(0,1fr) 38px minmax(0,1fr)}
 }

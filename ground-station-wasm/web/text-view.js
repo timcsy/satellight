@@ -80,6 +80,10 @@ function presentTelemetry() {
   $("textView").setAttribute("aria-pressed", String(!!(active || legacy)));
   $("textView").textContent = legacy ? "原始文字" : "轉換文字";
   $("textOptions").hidden = !active;
+  if ($("linesTab").hidden === !!active) selectPane(active ? "lines" : "gps");
+  $("linesTab").hidden = !active;
+  $("attTab").hidden = !!(active || legacy);
+  if ($("attTab").hidden && $("workspace").dataset.pane === "att") selectPane("gps");
   $("textPanel").hidden = !active;
   $("attPanel").hidden = !!(active || legacy);
   $("textNotice").hidden = !active;

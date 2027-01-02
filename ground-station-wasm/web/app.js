@@ -38,15 +38,36 @@ let page = "flight",
   init = false,
   busy = false,
   toastTimer;
+// Each task has its own view. Keep mounted inputs and their values on switches.
+for (const section of document.querySelectorAll("section:not(#flight)")) {
+  const panels = [...section.querySelectorAll("[data-panel]")];
+  const bar = document.createElement("div");
+  bar.className = "switcher";
+  section.querySelector("h1").after(bar);
+  for (const panel of panels) {
+    const tab = document.createElement("button");
+    tab.textContent = panel.dataset.panel;
+    tab.onclick = () => {
+      for (const item of panels) item.hidden = item !== panel;
+      for (const button of bar.children)
+        button.setAttribute("aria-pressed", String(button === tab));
+      if (panel.contains($("timelinePanel"))) drawHistory();
+    };
+    bar.append(tab);
+  }
+  bar.firstChild.click();
+}
 function show(id) {
   page = id;
+  $("workspace").dataset.page = id;
   $("nav").querySelector("[aria-current]")?.removeAttribute("aria-current");
   $("nav" + id).setAttribute("aria-current", "page");
   for (let k in pages) {
     $(k).hidden = k !== id;
     $("nav" + k).classList.toggle("on", id === k);
   }
-  $("trend").hidden = ["settings", "archive"].includes(id);
+  if (id === "archive" && $("timelinePanel").clientWidth) drawHistory();
+  $("trend").hidden = ["settings", "archive", "link"].includes(id);
   draw();
 }
 for (let [k, label] of Object.entries(pages)) {
@@ -56,8 +77,24 @@ for (let [k, label] of Object.entries(pages)) {
   b.onclick = () => show(k);
   $("nav").append(b);
 }
-$("status").onclick = () => show("link");
-$("trend").ontoggle = () => draw();
+$("status").onclick = () => {
+  show("link");
+  $("link").querySelector(".switcher button").click();
+};
+function selectPane(name) {
+  $("workspace").dataset.pane = name;
+  for (const button of $("panes").children)
+    button.setAttribute("aria-pressed", String(button.id === name + "Tab"));
+}
+selectPane("gps");
+for (const button of $("panes").children)
+  button.onclick = () => { selectPane(button.id.slice(0,-3)); draw(); };
+const compact = matchMedia("(max-width: 760px), (max-height: 590px)");
+compact.onchange = () => {
+  if (!compact.matches && $("workspace").dataset.pane === "plot") selectPane("gps");
+  draw();
+};
+
 $("review").onclick = () => {
   session = data.session;
   end = data.count;
@@ -252,6 +289,12 @@ function update() {
     (isLegacy() ? metric("內部溫度","Tin","°C") : textMode
       ? metric($("brTemp").selectedOptions[0].textContent, tempKeys[textTemp()-18], "°C")
       : metric("外部溫度", "Tout", "°C"));
+  $("linkBrief").textContent = (r.total || 0) + (isLegacy() ? " 行" : " 封包") +
+    "　缺口 " + (r.stats?.gap || 0) + "　CRC " + (r.stats?.crc || 0);
+  $("signalData").innerHTML = lines({
+    "已讀取": r.total || 0, "序號缺口": r.stats?.gap || 0, "CRC 錯誤": r.stats?.crc || 0,
+    "重複": r.stats?.duplicate || 0, "晚到": r.stats?.late || 0, "無效": r.stats?.invalid || 0
+  });
   $("packetStats").innerHTML =
     tile(
       data.session?.endsWith("legacy") ? "已讀文字行" : "已驗證封包",
@@ -463,7 +506,7 @@ function update() {
           k,
           k.startsWith("custom.")
             ? (session ? data.config : cfg).fields[+k.slice(7)]?.label || k
-            : k,
+            : ({altitude_msl_m:"海拔高度 (m)",Vbatt:"電池電壓 (V)",Tout:"外部溫度 (°C)",Tin:"內部溫度 (°C)"})[k] || k,
         ]),
       ),
     );
@@ -653,8 +696,12 @@ function map() {
   }
   if (pos) {
     ctx.beginPath();
+    ctx.arc(x + pos[0], y + pos[1], 20, 0, 7);
+    ctx.fillStyle = "#1b5ee526";
+    ctx.fill();
+    ctx.beginPath();
     ctx.arc(x + pos[0], y + pos[1], 8, 0, 7);
-    ctx.fillStyle = v.fix && !stale("latitude") ? "#f73755" : "#8c8c8c";
+    ctx.fillStyle = v.fix && !stale("latitude") ? "#145fee" : "#8c8c8c";
     ctx.fill();
     ctx.strokeStyle = "white";
     ctx.stroke();
@@ -664,7 +711,7 @@ function map() {
 }
 function draw() {
   if (page === "flight") map();
-  if ($("trend").hidden || !$("trend").open || frozen) return;
+  if (!$("chart").clientHeight || frozen) return;
   let [ctx, w, h] = canvas("chart"),
     k = $("channel").value,
     a = rows
@@ -681,14 +728,14 @@ function draw() {
   let lo = Math.min(...b),
     hi = Math.max(...b);
   $("range").textContent = num(lo) + " — " + num(hi);
-  ctx.strokeStyle = "#304451";
+  ctx.strokeStyle = "#e1e6ed";
   for (let i = 0; i < 4; i++) {
     ctx.beginPath();
-    ctx.moveTo(0, 12 + i * 38);
-    ctx.lineTo(w, 12 + i * 38);
+    ctx.moveTo(0, 8 + i * (h-16) / 3);
+    ctx.lineTo(w, 8 + i * (h-16) / 3);
     ctx.stroke();
   }
-  ctx.strokeStyle = "#64e9ca";
+  ctx.strokeStyle = "#1263e5";
   ctx.lineWidth = 2.5;
   ctx.beginPath();
   let pen = false;
@@ -698,11 +745,17 @@ function draw() {
       return;
     }
     let x = (i * w) / Math.max(1, a.length - 1),
-      y = hi === lo ? h / 2 : 126 - ((t - lo) * 114) / (hi - lo);
+      y = hi === lo ? h / 2 : h - 8 - ((t - lo) * (h-16)) / (hi - lo);
     ctx[pen && !rows[rows.length-a.length+i].gapBefore ? "lineTo" : "moveTo"](x, y);
     pen = true;
   });
   ctx.stroke();
+  if (pen) {
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.beginPath();
+    ctx.arc(a.length === 1 ? 3 : w - 3, hi === lo ? h/2 : h - 8 - (a.at(-1)-lo)*(h-16)/(hi-lo),3,0,Math.PI*2);
+    ctx.fill();
+  }
 }
 const form = {
   label: ["標題", "光感 R"],

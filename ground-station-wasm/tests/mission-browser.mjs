@@ -45,11 +45,36 @@ try {
   assert.equal(await p.locator("#summary .tile").count(), 3);
   assert.equal(await p.isVisible("#playback"), false);
   assert.equal(await p.isVisible("#att"), false);
-  await p.click("#attPanel summary");
+  const panel = (label) => p.getByRole("button", {name:label,exact:true}).click();
+  const assertFits = async () => {
+    const overflow = await p.evaluate(() =>
+      [...document.querySelectorAll("body,main,#workspace,.mapbox,#telemetry,#trend,#summary")]
+        .filter(el => el.clientHeight && (el.scrollHeight > el.clientHeight + 2 ||
+          el.scrollWidth > el.clientWidth + 2))
+        .map(el => el.id || el.className || el.tagName));
+    assert.deepEqual(overflow, []);
+    assert(await p.isVisible("#map"));
+  };
+  for (const [width,height] of [[1366,768],[1024,640],[390,844],[320,640],[1280,720]]) {
+    await p.setViewportSize({width,height});
+    await assertFits();
+    if (width < 760) {
+      await click("plotTab");
+      await assertFits();
+      await click("gpsTab");
+    } else assert(await p.isVisible("#chart"));
+    await click("textView");
+    await wait('textMode && !$("textPanel").hidden');
+    await assertFits();
+    await click("binaryView");
+    await wait("!textMode");
+  }
+  console.log("Flight viewport fits at five sizes, text and binary OK");
+  await click("attTab");
   assert(await p.isVisible("#att"));
-  await p.click("#trend summary");
+  await click("signalTab");
   await wait('document.getElementById("chart").width > 300');
-  await p.click("#trend summary");
+  await click("gpsTab");
   await click("review");
   await wait('session && !playing && !$("playback").hidden');
   await click("live");
@@ -73,6 +98,7 @@ try {
     "document.getElementById('sat').style.transform.includes('rotate3d')",
   );
   await click("navpower");
+  await panel("自訂監控");
   await p.click("#fields summary");
   await p.click("#field button");
   await wait('v["custom.0"]===14200');
@@ -105,25 +131,27 @@ try {
   await wait('s.mode==="fault"');
   await click("recover");
   await wait('s.mode==="sim" && v.fix');
-  await p.click("#commands summary");
+  await panel("指令演練");
   await select("cmd", "28V_ON");
   await click("dry");
   await wait('s.commands["28V"]');
   await click("navarchive");
-  await p.click("#brPanel summary");
+  await panel("文字回放");
   const br = await download("#brDownload");
   execFileSync("unzip", ["-tq", br]);
   console.log("Pages, scenarios, commands, ZIP OK");
+  await panel("匯入");
   await p.setInputFiles("#sourceFile", "tests/data/loss.bin");
   await click("import");
   await wait('session.endsWith("binary")');
   const key = await p.evaluate("session");
   await click("navarchive");
-  await p.click("#timelinePanel summary");
+  await panel("拼接");
   await click("mergeHistory");
   await wait("historyGroups.size>0");
   assert.match(await text("outlineNote"), /Burst/);
   assert.equal(await p.locator("#downloads a").count(), 2);
+  await panel("任務紀錄");
   await p.click("#exports summary");
   assert(await p.isVisible("#extraDownloads a"));
   for (const link of await p.locator("#downloads a, #extraDownloads a").all()) {
@@ -146,6 +174,7 @@ try {
   await wait("r.id>1");
   await click("live");
   await click("navarchive");
+  await panel("匯入");
   await select("source", "legacy");
   await p.setInputFiles("#sourceFile", {
     name: "input.log",
@@ -236,6 +265,7 @@ try {
     });
   });
   await click("navsettings");
+  await panel("接收來源");
   await click("connect");
   await wait("s.connected && r.types?.[232]===1");
   await p.waitForTimeout(750);
