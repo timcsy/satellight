@@ -970,7 +970,7 @@ footer {
     grid-template-columns: 100%;
     grid-template-rows: auto minmax(0, 1.45fr) 38px minmax(0, 1fr);
   }
-  #workspace:has(#linesTab:not([hidden])) {
+  #workspace[data-page="flight"]:has(#linesTab:not([hidden])) {
     grid-template-rows: auto minmax(0, 1fr) 38px minmax(0, 1fr);
   }
   #workspace:not([data-page="flight"]) {
@@ -1182,3 +1182,18 @@ footer {
   nav { overflow-y:auto; gap:2px; padding-block:5px }
   nav button { padding:4px 0 }
 }
+#messageModes {
+  display:flex; gap:3px; padding:3px; background:#0c131b;
+  border:1px solid var(--line); border-radius:10px; flex:none;
+}
+#messageModes button {
+  flex:1; background:transparent; color:var(--dim); border:0;
+  padding:5px 3px; font-size:12px; border-radius:7px;
+}
+#messageModes button[aria-pressed="true"] { color:var(--accent); background:#183434 }
+#messages #messageModes { width:min(100%, 420px) }
+#messages #messageModes button { padding:8px 3px; font-size:14px }
+#messages #messageSource { font-variant-numeric:tabular-nums }
+#textPanel:not([data-mode="raw"]) #currentWindow { display:none }
+#textPanel[data-mode="packet"] #messageFeed { color:#b2d6ff }
+#textPanel[data-mode="system"] #messageFeed { color:#a1ebbe }

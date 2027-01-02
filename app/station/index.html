@@ -84,10 +84,14 @@
           <div id="textPanel">
             <div class="messageBar">
               <strong>Message</strong>
-              <button id="systemMessages" aria-pressed="false">系統</button>
               <button id="holdMessages">暫停</button>
-              <button id="clearMessages">清空</button>
+              <button id="clearMessages" title="只清空目前模式的畫面，保留接收紀錄">清空</button>
               <button id="restoreMessages">復原</button>
+            </div>
+            <div id="messageModes" role="group" aria-label="訊息模式">
+              <button id="systemMessages" aria-pressed="true">系統事件</button>
+              <button id="rawMessages" aria-pressed="false">接收原文</button>
+              <button id="packetMessages" aria-pressed="false">封包檢視</button>
             </div>
             <small id="messageSource"></small>
             <pre id="messageFeed" tabindex="0" aria-label="最近訊息"></pre>

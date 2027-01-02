@@ -103,6 +103,14 @@ try {
   await put("3\n$Temp,4\r\n$Temp,5");
   await wait("v.Tin===4 && r.total===11");
   assert.equal(await run("liveRun.originalLines.at(-2)"), "3");
+  await click("navmessages");
+  await click("systemMessages");
+  assert.match(await p.textContent("#messageFeed"), /串口連線.*串口中斷.*串口連線/s);
+  await click("rawMessages");
+  assert.match(await p.textContent("#messageFeed"), /BAD,未知\n3\n\$Temp,4/);
+  assert.ok(await p.isDisabled("#packetMessages"));
+    await p.evaluate(() => Promise.all(document.getElementById("messageModes").getAnimations({subtree:true}).map(a => a.finished)));
+  await p.screenshot({path:"dist/check/message-com.png"});
   assert.equal(await run("state.tx"), 0);
   await click("navsettings");
   // Delay completion of the last transaction independently of reader shutdown.

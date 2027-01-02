@@ -31,11 +31,13 @@ try {
   });
   const raw = await p.evaluate(() => hexOf(liveRun.raw()));
   await p.click("#linesTab");
+  await p.click("#packetMessages");
   await p.waitForFunction('$("messageFeed").textContent.includes("ID 1")');
   await p.click("#clearMessages");
   assert.equal(await p.textContent("#messageFeed"), "等待訊息…");
   await p.click("#restoreMessages");
   assert.match(await p.textContent("#messageFeed"), /ID 1/);
+  await p.click("#rawMessages");
   await p.click("#textView");
   await p.waitForFunction("textMode && v.Tin===26.75 && v.qw===undefined");
   assert.match(await p.textContent("#textLines"), /\$GPGGA,/);

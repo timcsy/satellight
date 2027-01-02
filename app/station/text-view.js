@@ -89,7 +89,7 @@ function presentTelemetry() {
   $("attPanel").hidden = !!(active || legacy);
   $("textNotice").hidden = !active;
   if (!active) {
-    projection = undefined;
+    if (legacy || projection?.rec !== cache.get(data.session)) projection = undefined;
     renderMessages();
     return;
   }
@@ -189,7 +189,8 @@ $("textLog").onclick = () => {
 };
 
 // The cursor is the replay row's frame count, never the live recording's end.
-let messageKey, messageCut = 0, messageHeld = false, messageStop = 0;
+let messageMode = "system", messageSession, messageHeld = false, messageStop = 0;
+const cuts = new Map();
 function holdMessages(flag) {
   messageHeld = flag;
   $("holdMessages").textContent = flag ? "繼續" : "暫停";
@@ -211,68 +212,82 @@ function originalHeaders(rec, stop) {
   }
   return table(["原文標頭", "計數", "最近原文"], [...view.counts.values()]);
 }
+function chooseMessages(mode) {
+  messageMode = mode;
+  holdMessages(false);
+  renderMessages();
+}
 function renderMessages() {
   const rec = cache.get(data.session);
-  if (!isLegacy()) headerView = undefined;
+  const legacy = isLegacy();
+  if (!legacy) headerView = undefined;
   if (!rec) return;
   const stop = r.total || 0;
-  const legacy = isLegacy(), converted = !legacy && textMode;
-  const system = $("systemMessages").getAttribute("aria-pressed")==="true";
-  const key = JSON.stringify([data.session,system, converted, converted && projection?.key]);
-  if (key !== messageKey || stop < messageStop) {
-    messageKey = key;
-    messageCut = 0;
+  if (data.session !== messageSession || stop < messageStop) {
+    cuts.clear();
     holdMessages(false);
+    messageSession = data.session;
   }
   messageStop = stop;
+  if (legacy && messageMode === "packet") return chooseMessages("raw");
+  $("packetMessages").disabled = !!legacy;
+  $("packetMessages").title = legacy ? "原生文字沒有二進位封包" : "";
+  for (const mode of ["system", "raw", "packet"])
+    $(mode + "Messages").setAttribute("aria-pressed", String(mode === messageMode));
+  $("textPanel").dataset.mode = messageMode;
   if (messageHeld || (page !== "messages" && $("workspace").dataset.pane !== "lines")) return;
-  const start = Math.max(messageCut, stop - 200);
+  const cut = cuts.get(messageMode);
+  const start = Math.max(cut ?? 0, stop - 200);
   let lines, label;
-  if (system) {
-    label = "系統訊息";
-    lines = [
-      "Satellight · "+(legacy ? "原生文字" : "二進位"),
-      "相容對象 · National Cheng Kung University",
-      "BalloonReceiver Software Version: 1.03.03",
-      "任務 · "+data.session,
-      ...(data.logs || []).slice(0,196).reverse().map(([time,kind,detail])=>clock(time)+" "+kind+" "+detail)
-    ];
-    if (messageCut) lines = lines.filter((_,i)=>i>=4 && data.logs[lines.length-i-1][0]>messageCut);
-  } else if (legacy) {
+  if (messageMode === "system") {
+    label = "BalloonReceiver 相容 · 事件追加";
+    const events = [];
+    for (const entry of rec.logs) {
+      if (session && end && entry.row > r.id) continue;
+      if (entry === cut || events.length === 198) break;
+      const [time, kind, detail] = entry;
+      const category = {crc:"CRC 錯誤", discarded_bytes:"捨棄位元組", length:"長度錯誤",
+        version:"版本錯誤", truncated:"資料截斷"}[kind] || kind;
+      events.push(clock(time) + "   " + category + "   " + detail);
+    }
+    lines = cut ? [] : ["National Cheng Kung University", "BalloonReceiver Software Version: 1.03.03"];
+    lines.push(...events.reverse());
+  } else if (messageMode === "raw" && legacy) {
     label = rec.config.brLive ? "COM 原文" : "匯入原文";
     lines = (rec.originalLines || []).slice(start, stop);
-  } else if (converted) {
-    label = "轉換文字 · 每 " + textStep() + " 秒";
-    lines = projection.buckets.slice(-200).flatMap(bucket =>
+  } else if (messageMode === "raw") {
+    const p = convertToText(rec, stop);
+    label = "二進位轉換文字 · 每 " + textStep() + " 秒";
+    lines = p.buckets.slice(-200).flatMap(bucket =>
       bucket.lines.map((line, i) =>
-        line && bucket.received[i] > messageCut ? line.trimEnd() : null
+        line && bucket.received[i] > (cut ?? 0) ? line.trimEnd() : null
       ).filter(Boolean)
     ).slice(-200);
+    if (p.error) label = p.error;
   } else {
-    label = "已驗證封包 · Payload HEX";
+    label = "CRC 通過 · Payload HEX";
     lines = rec.frames.slice(start, stop).map(([id, seq, ms, kind, quality, hex]) =>
-      ms + " ms  ID " + id + "  #" + seq + "  " +
+      ms + " ms   ID " + id + "   #" + seq + "   " +
       (s.types[kind] || "未知") + "  0x" + kind.toString(16).padStart(2,"0") +
-      "  Q " + quality + "\n" + hex
+      "   Q " + quality + "\n" + hex
     );
   }
   $("messageSource").textContent = label + " · 最近 " + lines.length + " 筆";
   const feed = $("messageFeed");
-  const content = lines.join("\n") || (converted && projection.error) || "等待訊息…";
+  const content = lines.join("\n") || "等待訊息…";
   if (feed.textContent !== content) {
     feed.textContent = content;
     feed.scrollTop = feed.scrollHeight;
   }
 }
+for (const mode of ["system", "raw", "packet"])
+  $(mode + "Messages").onclick = () => chooseMessages(mode);
 $("holdMessages").onclick = () => { holdMessages(!messageHeld); renderMessages(); };
-$("clearMessages").onclick = () => { messageCut = $("systemMessages").getAttribute("aria-pressed")==="true" ? now() : messageStop; holdMessages(false); renderMessages(); };
-$("restoreMessages").onclick = () => { messageCut = 0; holdMessages(false); renderMessages(); };
-$("openMessages").onclick = () => show("messages");;
-
-$("systemMessages").onclick = e => {
-  const button=e.currentTarget;
-  const on=button.getAttribute("aria-pressed")!=="true";
-  button.setAttribute("aria-pressed",String(on));
-  button.textContent=on?"逐筆":"系統";
-  renderMessages();
+$("clearMessages").onclick = () => {
+  const logs = cache.get(data.session)?.logs;
+  const latest = logs?.find(entry => !(session && end && entry.row > r.id));
+  cuts.set(messageMode, messageMode === "system" ? (latest ?? true) : messageStop);
+  chooseMessages(messageMode);
 };
+$("restoreMessages").onclick = () => { cuts.delete(messageMode); chooseMessages(messageMode); };
+$("openMessages").onclick = () => { show("messages"); chooseMessages(isLegacy() || textMode ? "raw" : "packet"); };

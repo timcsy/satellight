@@ -64,8 +64,11 @@ let liveRun,
   feedbackTimer,
   armed = false;
 const now = () => Date.now() / 1000;
-function log(rec, kind, msg) {
-  rec.logs.unshift([now(), kind, msg]);
+function log(rec, kind, msg, ahead = 0) {
+  const entry = [now(), kind, msg];
+  // Preserve the three-column CSV while tracking the event's replay position.
+  entry.row = rec.rows.length + ahead;
+  rec.logs.unshift(entry);
 }
 function create(mode, meta = {}) {
   const start = meta.start ?? Date.now(),
@@ -131,6 +134,7 @@ function saveRecord(r, bytes) {
   ).catch((e) => {
     r.saveError = "儲存失敗，請下載接收檔 " + e.message;
     state.error = r.saveError;
+    log(r, "儲存失敗", e.message);
     if (r === liveRun) {
       state.mode = "fault";
       stopPort();
@@ -316,7 +320,7 @@ function ingest(r, b, time, initial = false, isolated) {
     (key, i) => {
       const old = r.stats[key] || 0;
       r.stats[key] = (sim ? old : 0) + errors[i];
-      if (r.stats[key] > old) log(r, key, String(r.stats[key] - old));
+      if (r.stats[key] > old) log(r, key, String(r.stats[key] - old), 1);
     },
   );
   let t = sim ? r.rows.length + 1 : time;
@@ -412,6 +416,7 @@ async function connect(p) {
     try {
       await p.open({ baudRate: config.baud, dataBits: 8, parity: "none", stopBits: 1, flowControl: "none" });
       if (liveRun.config.brLive && liveRun.len && !liveRun.resetPart) breakText(liveRun);
+      log(liveRun, "串口連線", config.baud + " baud");
       state.connected = true;
       state.disconnected = 0;
       state.error = "";
@@ -425,7 +430,10 @@ async function connect(p) {
       }
     } catch (e) {
       state.error = e.message;
+      log(liveRun, "串口錯誤", e.message);
     } finally {
+      if (state.connected)
+        log(liveRun, port === p ? "串口中斷" : "停止接收", port === p ? "等待重新連線" : "");
       reader?.releaseLock();
       reader = null;
       writer?.releaseLock();

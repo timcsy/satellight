@@ -38,10 +38,10 @@ try {
           JSON.stringify(rec.originalLines)
         )
           throw Error("COM and file differ");
-        $("systemMessages").setAttribute("aria-pressed", "true");
+        $("systemMessages").click();
         renderMessages();
         const system = $("messageFeed").textContent;
-        $("systemMessages").setAttribute("aria-pressed", "false");
+        $("rawMessages").click();
         renderMessages();
         $("brCompare").checked = true;
         renderBR();
