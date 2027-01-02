@@ -1154,3 +1154,31 @@ footer {
   #brEditors { grid-template-columns:1fr }
   #brValues .tile { grid-column:span 6 !important }
 }
+
+#workspace[data-page="messages"] {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+#workspace[data-page="messages"] :is(#summary, #telemetry, #trend) { display:none }
+#workspace #messages #textPanel { display:flex; height:100%; padding:0; gap:12px }
+#messages .messageBar { flex-wrap:wrap; gap:8px }
+#messages .messageBar strong { font-size:18px }
+#messages .messageBar button { padding:6px 10px }
+#messages #messageFeed {
+  background:#0c131b;
+  border:1px solid var(--line);
+  border-radius:10px;
+  padding:12px 16px;
+  font-size:clamp(13px,1.1vw,17px);
+  line-height:1.7;
+  user-select:text;
+}
+@media (max-width:760px) {
+  #messages .messageBar strong { flex-basis:100% }
+  #messages #messageFeed { padding:8px }
+  nav button { gap:2px }
+}
+@media (max-width:420px) { nav svg { display:none } }
+@media (min-width:761px) and (max-height:620px) {
+  nav { overflow-y:auto; gap:2px; padding-block:5px }
+  nav button { padding:4px 0 }
+}

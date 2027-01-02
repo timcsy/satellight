@@ -256,6 +256,8 @@ try {
   assert.deepEqual(await p.locator("#packets tbody tr").last().locator("td").allTextContents(),
     ["$Team", "2", "$Team,<b>2</b>"]);
   await click("openMessages");
+  await p.waitForSelector("#messages #messageFeed");
+  assert.equal(await p.getAttribute("#navmessages", "aria-current"), "page");
   await wait('$("messageFeed").textContent.includes("$Team,<b>2</b>")');
   assert.equal(await p.locator("#messageFeed b, #packets b").count(), 0);
   await p.evaluate("end=1;poll()");
@@ -265,6 +267,7 @@ try {
   await p.setViewportSize({ width: 390, height: 844 });
   for (const id of [
     "flight",
+    "messages",
     "settings",
     "link",
     "archive",

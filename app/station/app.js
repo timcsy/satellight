@@ -20,6 +20,7 @@ const pages = {
   flight: "飛行",
   science: "科學",
   power: "電力",
+  messages: "訊息",
   link: "診斷",
   archive: "檔案",
   settings: "接收",
@@ -58,7 +59,17 @@ for (const section of document.querySelectorAll("section:not(#flight)")) {
   bar.firstChild.click();
 }
 function show(id) {
+  const moveFeed = (id === "messages") !== (page === "messages");
   page = id;
+  if (moveFeed) {
+    const feed = $("messageFeed");
+    const offset = feed.scrollTop;
+    (id === "messages" ? $("messages") : $("telemetry")).append($("textPanel"));
+    if (init) renderMessages();
+    requestAnimationFrame(() => {
+      feed.scrollTop = messageHeld ? offset : feed.scrollHeight;
+    });
+  }
   $("workspace").dataset.page = id;
   $("nav").querySelector("[aria-current]")?.removeAttribute("aria-current");
   $("nav" + id).setAttribute("aria-current", "page");
@@ -75,6 +86,7 @@ const symbols = {
   flight: "M3 10 21 3l-7 18-3-8z",
   science: "M9 3h6M10 3v7l-6 9q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8",
   power: "M14 2 4 14h7l-1 8 10-12h-7z",
+  messages: "M3 4h18v13H9l-6 4zM7 9h10M7 13h6",
   link: "M3 19v-3m6 3v-7m6 7V8m6 11V4",
   archive: "M3 6q0-2 2-2h5l3 3h6q2 0 2 2v9q0 2-2 2H5q-2 0-2-2zM4 11h16",
   settings:

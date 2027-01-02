@@ -225,7 +225,7 @@ function renderMessages() {
     holdMessages(false);
   }
   messageStop = stop;
-  if (messageHeld || $("workspace").dataset.pane !== "lines") return;
+  if (messageHeld || (page !== "messages" && $("workspace").dataset.pane !== "lines")) return;
   const start = Math.max(messageCut, stop - 200);
   let lines, label;
   if (system) {
@@ -267,7 +267,7 @@ function renderMessages() {
 $("holdMessages").onclick = () => { holdMessages(!messageHeld); renderMessages(); };
 $("clearMessages").onclick = () => { messageCut = $("systemMessages").getAttribute("aria-pressed")==="true" ? now() : messageStop; holdMessages(false); renderMessages(); };
 $("restoreMessages").onclick = () => { messageCut = 0; holdMessages(false); renderMessages(); };
-$("openMessages").onclick = () => { show("flight"); $("linesTab").click(); };
+$("openMessages").onclick = () => show("messages");;
 
 $("systemMessages").onclick = e => {
   const button=e.currentTarget;
